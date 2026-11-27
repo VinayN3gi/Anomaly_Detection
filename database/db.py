@@ -138,6 +138,72 @@ ON chaos_events(website_id, actual_start_time, actual_end_time);
 
 CREATE INDEX IF NOT EXISTS idx_chaos_events_experiment_seq
 ON chaos_events(experiment_id, sequence_order);
+
+CREATE TABLE IF NOT EXISTS website_features (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    website_id INTEGER NOT NULL,
+    window_start TEXT NOT NULL,
+    window_end TEXT NOT NULL,
+    window_duration INTEGER NOT NULL,
+    feature_version TEXT NOT NULL,
+    probe_count INTEGER NOT NULL DEFAULT 0,
+    mean_dns_lookup_ms REAL,
+    mean_tcp_connect_ms REAL,
+    mean_tls_handshake_ms REAL,
+    mean_ttfb_ms REAL,
+    mean_download_ms REAL,
+    mean_total_time_ms REAL,
+    p50_total_time_ms REAL,
+    p95_total_time_ms REAL,
+    p99_total_time_ms REAL,
+    min_total_time_ms REAL,
+    max_total_time_ms REAL,
+    std_total_time_ms REAL,
+    successful_probe_count INTEGER NOT NULL DEFAULT 0,
+    failed_probe_count INTEGER NOT NULL DEFAULT 0,
+    success_rate REAL,
+    failure_rate REAL,
+    http_4xx_count INTEGER NOT NULL DEFAULT 0,
+    http_5xx_count INTEGER NOT NULL DEFAULT 0,
+    http_error_rate REAL,
+    timeout_count INTEGER NOT NULL DEFAULT 0,
+    connection_failure_count INTEGER NOT NULL DEFAULT 0,
+    min_ssl_expiry_days INTEGER,
+    avg_ssl_expiry_days REAL,
+    ssl_anomaly_count INTEGER NOT NULL DEFAULT 0,
+    dns_failure_count INTEGER NOT NULL DEFAULT 0,
+    rolling_stats TEXT NOT NULL DEFAULT '{}',
+    rolling_mean_latency_ms REAL,
+    rolling_std_latency_ms REAL,
+    rolling_median_latency_ms REAL,
+    rolling_p95_latency_ms REAL,
+    rolling_min_latency_ms REAL,
+    rolling_max_latency_ms REAL,
+    latency_diff_from_rolling_mean_ms REAL,
+    latency_pct_change REAL,
+    latency_diff_from_rolling_median_ms REAL,
+    latency_rolling_zscore REAL,
+    ewma_ttfb_ms REAL,
+    ewma_total_time_ms REAL,
+    ewma_failure_rate REAL,
+    log_mean_ttfb_ms REAL,
+    log_mean_total_time_ms REAL,
+    log_p95_total_time_ms REAL,
+    log_max_total_time_ms REAL,
+    consecutive_latency_increases INTEGER NOT NULL DEFAULT 0,
+    rolling_latency_increase_pct REAL,
+    consecutive_failed_probes INTEGER NOT NULL DEFAULT 0,
+    failure_rate_trend REAL,
+    ground_truth_labels TEXT NOT NULL DEFAULT '[]',
+    primary_ground_truth_label TEXT,
+    is_anomalous INTEGER,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE,
+    UNIQUE (website_id, window_start, window_duration, feature_version)
+);
+
+CREATE INDEX IF NOT EXISTS idx_website_features_lookup
+ON website_features(website_id, window_duration, window_start);
 """
 
 

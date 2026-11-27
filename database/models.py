@@ -21,6 +21,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -352,3 +353,182 @@ class ChaosEvent(Base):
             "error_message": self.error_message,
             "created_at": _format_dt(self.created_at),
         }
+
+
+class WebsiteFeature(Base):
+    """Engineered time-windowed ML features and aligned ground-truth metadata (Phase 5)."""
+
+    __tablename__ = "website_features"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    website_id = Column(
+        Integer,
+        ForeignKey("websites.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    window_start = Column(UTCDateTime, nullable=False, index=True)
+    window_end = Column(UTCDateTime, nullable=False, index=True)
+    window_duration = Column(Integer, nullable=False, index=True)
+    feature_version = Column(String(32), nullable=False, index=True)
+    probe_count = Column(Integer, nullable=False, default=0)
+
+    # Latency features
+    mean_dns_lookup_ms = Column(Float, nullable=True)
+    mean_tcp_connect_ms = Column(Float, nullable=True)
+    mean_tls_handshake_ms = Column(Float, nullable=True)
+    mean_ttfb_ms = Column(Float, nullable=True)
+    mean_download_ms = Column(Float, nullable=True)
+    mean_total_time_ms = Column(Float, nullable=True)
+    p50_total_time_ms = Column(Float, nullable=True)
+    p95_total_time_ms = Column(Float, nullable=True)
+    p99_total_time_ms = Column(Float, nullable=True)
+    min_total_time_ms = Column(Float, nullable=True)
+    max_total_time_ms = Column(Float, nullable=True)
+    std_total_time_ms = Column(Float, nullable=True)
+
+    # Availability features
+    successful_probe_count = Column(Integer, nullable=False, default=0)
+    failed_probe_count = Column(Integer, nullable=False, default=0)
+    success_rate = Column(Float, nullable=True)
+    failure_rate = Column(Float, nullable=True)
+    http_4xx_count = Column(Integer, nullable=False, default=0)
+    http_5xx_count = Column(Integer, nullable=False, default=0)
+    http_error_rate = Column(Float, nullable=True)
+    timeout_count = Column(Integer, nullable=False, default=0)
+    connection_failure_count = Column(Integer, nullable=False, default=0)
+
+    # SSL and DNS features
+    min_ssl_expiry_days = Column(Integer, nullable=True)
+    avg_ssl_expiry_days = Column(Float, nullable=True)
+    ssl_anomaly_count = Column(Integer, nullable=False, default=0)
+    dns_failure_count = Column(Integer, nullable=False, default=0)
+
+    # Multi-horizon & primary rolling statistics
+    rolling_stats = Column(JSON, nullable=False, default=dict)
+    rolling_mean_latency_ms = Column(Float, nullable=True)
+    rolling_std_latency_ms = Column(Float, nullable=True)
+    rolling_median_latency_ms = Column(Float, nullable=True)
+    rolling_p95_latency_ms = Column(Float, nullable=True)
+    rolling_min_latency_ms = Column(Float, nullable=True)
+    rolling_max_latency_ms = Column(Float, nullable=True)
+
+    # Latency deviations
+    latency_diff_from_rolling_mean_ms = Column(Float, nullable=True)
+    latency_pct_change = Column(Float, nullable=True)
+    latency_diff_from_rolling_median_ms = Column(Float, nullable=True)
+    latency_rolling_zscore = Column(Float, nullable=True)
+
+    # EWMA features
+    ewma_ttfb_ms = Column(Float, nullable=True)
+    ewma_total_time_ms = Column(Float, nullable=True)
+    ewma_failure_rate = Column(Float, nullable=True)
+
+    # Log-transformed features
+    log_mean_ttfb_ms = Column(Float, nullable=True)
+    log_mean_total_time_ms = Column(Float, nullable=True)
+    log_p95_total_time_ms = Column(Float, nullable=True)
+    log_max_total_time_ms = Column(Float, nullable=True)
+
+    # Performance degradation features
+    consecutive_latency_increases = Column(Integer, nullable=False, default=0)
+    rolling_latency_increase_pct = Column(Float, nullable=True)
+    consecutive_failed_probes = Column(Integer, nullable=False, default=0)
+    failure_rate_trend = Column(Float, nullable=True)
+
+    # Ground-truth labels metadata (NEVER used as ML model inputs)
+    ground_truth_labels = Column(JSON, nullable=False, default=list)
+    primary_ground_truth_label = Column(String(64), nullable=True, index=True)
+    is_anomalous = Column(Boolean, nullable=True, index=True)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    website = relationship("Website")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "website_id",
+            "window_start",
+            "window_duration",
+            "feature_version",
+            name="uq_website_features_key",
+        ),
+        Index(
+            "idx_website_features_lookup",
+            "website_id",
+            "window_duration",
+            "window_start",
+        ),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize full feature record including metadata and ground-truth labels."""
+        return {
+            "id": self.id,
+            "website_id": self.website_id,
+            "window_start": _format_dt(self.window_start),
+            "window_end": _format_dt(self.window_end),
+            "window_duration": self.window_duration,
+            "feature_version": self.feature_version,
+            "probe_count": self.probe_count,
+            "mean_dns_lookup_ms": self.mean_dns_lookup_ms,
+            "mean_tcp_connect_ms": self.mean_tcp_connect_ms,
+            "mean_tls_handshake_ms": self.mean_tls_handshake_ms,
+            "mean_ttfb_ms": self.mean_ttfb_ms,
+            "mean_download_ms": self.mean_download_ms,
+            "mean_total_time_ms": self.mean_total_time_ms,
+            "p50_total_time_ms": self.p50_total_time_ms,
+            "p95_total_time_ms": self.p95_total_time_ms,
+            "p99_total_time_ms": self.p99_total_time_ms,
+            "min_total_time_ms": self.min_total_time_ms,
+            "max_total_time_ms": self.max_total_time_ms,
+            "std_total_time_ms": self.std_total_time_ms,
+            "successful_probe_count": self.successful_probe_count,
+            "failed_probe_count": self.failed_probe_count,
+            "success_rate": self.success_rate,
+            "failure_rate": self.failure_rate,
+            "http_4xx_count": self.http_4xx_count,
+            "http_5xx_count": self.http_5xx_count,
+            "http_error_rate": self.http_error_rate,
+            "timeout_count": self.timeout_count,
+            "connection_failure_count": self.connection_failure_count,
+            "min_ssl_expiry_days": self.min_ssl_expiry_days,
+            "avg_ssl_expiry_days": self.avg_ssl_expiry_days,
+            "ssl_anomaly_count": self.ssl_anomaly_count,
+            "dns_failure_count": self.dns_failure_count,
+            "rolling_stats": self.rolling_stats or {},
+            "rolling_mean_latency_ms": self.rolling_mean_latency_ms,
+            "rolling_std_latency_ms": self.rolling_std_latency_ms,
+            "rolling_median_latency_ms": self.rolling_median_latency_ms,
+            "rolling_p95_latency_ms": self.rolling_p95_latency_ms,
+            "rolling_min_latency_ms": self.rolling_min_latency_ms,
+            "rolling_max_latency_ms": self.rolling_max_latency_ms,
+            "latency_diff_from_rolling_mean_ms": self.latency_diff_from_rolling_mean_ms,
+            "latency_pct_change": self.latency_pct_change,
+            "latency_diff_from_rolling_median_ms": self.latency_diff_from_rolling_median_ms,
+            "latency_rolling_zscore": self.latency_rolling_zscore,
+            "ewma_ttfb_ms": self.ewma_ttfb_ms,
+            "ewma_total_time_ms": self.ewma_total_time_ms,
+            "ewma_failure_rate": self.ewma_failure_rate,
+            "log_mean_ttfb_ms": self.log_mean_ttfb_ms,
+            "log_mean_total_time_ms": self.log_mean_total_time_ms,
+            "log_p95_total_time_ms": self.log_p95_total_time_ms,
+            "log_max_total_time_ms": self.log_max_total_time_ms,
+            "consecutive_latency_increases": self.consecutive_latency_increases,
+            "rolling_latency_increase_pct": self.rolling_latency_increase_pct,
+            "consecutive_failed_probes": self.consecutive_failed_probes,
+            "failure_rate_trend": self.failure_rate_trend,
+            "ground_truth_labels": self.ground_truth_labels or [],
+            "primary_ground_truth_label": self.primary_ground_truth_label,
+            "is_anomalous": self.is_anomalous,
+            "created_at": _format_dt(self.created_at),
+        }
+
+    def to_ml_feature_vector(self) -> dict[str, float | int | None]:
+        """Return ONLY permitted numeric ML features excluding labels, IDs, and timestamps."""
+        from feature_engineering.feature_validation import extract_ml_feature_vector
+
+        return extract_ml_feature_vector(self)

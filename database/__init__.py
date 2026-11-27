@@ -24,7 +24,15 @@ from database.chaos_repository import (
     ChaosStateError,
     ExperimentNotFoundError,
 )
-from database.models import Base, ChaosEvent, ChaosExperiment, MonitoringResult, Website
+from database.feature_repository import FeatureRepository
+from database.models import (
+    Base,
+    ChaosEvent,
+    ChaosExperiment,
+    MonitoringResult,
+    Website,
+    WebsiteFeature,
+)
 from database.repository import (
     AsyncMonitoringRepository,
     MonitoringRepository,
@@ -45,9 +53,11 @@ __all__ = [
     "MonitoringResult",
     "ChaosExperiment",
     "ChaosEvent",
+    "WebsiteFeature",
     "MonitoringRepository",
     "AsyncMonitoringRepository",
     "ChaosRepository",
+    "FeatureRepository",
     "WebsiteNotFoundError",
     "WebsiteAlreadyExistsError",
     "ExperimentNotFoundError",

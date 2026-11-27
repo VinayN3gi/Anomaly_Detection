@@ -122,6 +122,32 @@ TOXIPROXY_ENABLED: bool = os.getenv("TOXIPROXY_ENABLED", "false").lower() in (
     "yes",
 )
 
+# Feature Engineering & Metrics Processing Settings (Phase 5)
+FEATURE_VERSION: str = os.getenv("FEATURE_VERSION", "1.0.0")
+FEATURE_WINDOWS: tuple[int, ...] = tuple(
+    int(w.strip())
+    for w in os.getenv("FEATURE_WINDOWS", "60,300,900").split(",")
+    if w.strip()
+)
+FEATURE_ROLLING_HORIZONS: tuple[int, ...] = tuple(
+    int(h.strip())
+    for h in os.getenv("FEATURE_ROLLING_HORIZONS", "300,900,3600").split(",")
+    if h.strip()
+)
+FEATURE_PRIMARY_ROLLING_HORIZON: int = int(
+    os.getenv("FEATURE_PRIMARY_ROLLING_HORIZON", "900")
+)
+FEATURE_EWMA_ALPHA: float = float(os.getenv("FEATURE_EWMA_ALPHA", "0.3"))
+FEATURE_MAX_PLAUSIBLE_LATENCY_MS: float = float(
+    os.getenv("FEATURE_MAX_PLAUSIBLE_LATENCY_MS", "300000.0")
+)
+FEATURE_SCHEDULER_ENABLED: bool = os.getenv(
+    "FEATURE_SCHEDULER_ENABLED", "false"
+).lower() in ("1", "true", "yes")
+FEATURE_PROCESSING_INTERVAL: int = int(
+    os.getenv("FEATURE_PROCESSING_INTERVAL", "60")
+)
+
 # API Server defaults
 API_HOST: str = os.getenv("API_HOST", "127.0.0.1")
 API_PORT: int = int(os.getenv("API_PORT", "8000"))
