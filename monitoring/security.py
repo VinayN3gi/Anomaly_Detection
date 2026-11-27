@@ -61,24 +61,40 @@ def is_ip_private_or_reserved(
     return False
 
 
+def is_controlled_chaos_host(hostname: str) -> bool:
+    """Return True if hostname is an explicitly allowlisted internal chaos test host.
+
+    Note: Arbitrary private IPs and localhost remain strictly blocked by SSRF policy.
+    Only isolated Docker/test service names configured via CHAOS_ALLOWED_HOSTS are permitted.
+    """
+    cleaned = hostname.strip().lower()
+    allowed = {h.strip().lower() for h in config.CHAOS_ALLOWED_HOSTS if h.strip()}
+    return cleaned in allowed
+
+
 def resolve_and_validate_hostname(hostname: str) -> list[str]:
     """Resolve domain via DNS and ensure every resolved IP address is public.
+
+    Explicitly allowlisted internal chaos test services (CHAOS_ALLOWED_HOSTS) are
+    permitted to resolve to isolated internal container network addresses.
 
     Args:
         hostname: Domain name or IP string.
 
     Returns:
-        List of verified public IP address strings.
+        List of verified IP address strings.
 
     Raises:
         SecurityValidationError: If hostname resolves to private/reserved IP.
     """
     cleaned_host = hostname.strip().lower()
+    chaos_target_allowed = is_controlled_chaos_host(cleaned_host)
 
     if cleaned_host == "localhost" or cleaned_host.endswith(".localhost"):
-        raise SecurityValidationError(
-            f"Access to localhost ('{hostname}') is blocked by SSRF policy."
-        )
+        if not chaos_target_allowed:
+            raise SecurityValidationError(
+                f"Access to localhost ('{hostname}') is blocked by SSRF policy."
+            )
 
     # If already an IP address, validate directly
     try:
@@ -87,7 +103,7 @@ def resolve_and_validate_hostname(hostname: str) -> list[str]:
         ip_obj = None
 
     if ip_obj is not None:
-        if is_ip_private_or_reserved(ip_obj):
+        if is_ip_private_or_reserved(ip_obj) and not chaos_target_allowed:
             raise SecurityValidationError(
                 f"IP address '{cleaned_host}' is private, loopback, or reserved."
             )
@@ -122,7 +138,7 @@ def resolve_and_validate_hostname(hostname: str) -> list[str]:
                 f"Resolved invalid IP address '{ip_str}' for host '{hostname}'."
             ) from exc
 
-        if is_ip_private_or_reserved(ip_obj):
+        if is_ip_private_or_reserved(ip_obj) and not chaos_target_allowed:
             raise SecurityValidationError(
                 f"Hostname '{hostname}' resolves to private/reserved IP '{ip_str}' "
                 "(blocked by anti-SSRF policy)."

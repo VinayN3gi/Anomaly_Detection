@@ -62,3 +62,10 @@ Desktop.ini
 *.swp
 *.swo
 
+# Chaos Engineering Test TLS Certificates & Private Keys (NEVER commit keys)
+data/chaos_certs/
+chaos_certs/
+*.pem
+*.key
+*.crt
+

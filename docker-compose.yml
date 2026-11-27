@@ -21,11 +21,21 @@ services:
       - MAX_REDIRECTS=5
       - LOG_LEVEL=INFO
       - LOG_FORMAT=json
+      - CHAOS_ENABLED=true
+      - CHAOS_API_TOKEN=${CHAOS_API_TOKEN:-aiops-chaos-dev-token}
+      - CHAOS_TARGET_HTTP_URL=http://chaos-target:8080
+      - CHAOS_TARGET_HTTPS_URL=https://chaos-target:8443
+      - CHAOS_TARGET_CONTROL_URL=http://chaos-target:8081
+      - CHAOS_ALLOWED_HOSTS=chaos-target,chaos-target-proxy,toxiproxy
+      - TOXIPROXY_ENABLED=${TOXIPROXY_ENABLED:-false}
+      - TOXIPROXY_API_URL=http://toxiproxy:8474
     volumes:
       - app_data:/app/data
       - app_logs:/app/logs
     depends_on:
       timescaledb:
+        condition: service_healthy
+      chaos-target:
         condition: service_healthy
     networks:
       - aiops-network
@@ -69,11 +79,58 @@ services:
     networks:
       - aiops-network
 
+  # Dedicated Controlled Chaos Test Website (isolated internal network only)
+  chaos-target:
+    build:
+      context: .
+      dockerfile: chaos_target/Dockerfile
+    container_name: aiops-chaos-target
+    restart: unless-stopped
+    expose:
+      - "8080"
+      - "8443"
+      - "8081"
+    environment:
+      - CHAOS_TARGET_HTTP_PORT=8080
+      - CHAOS_TARGET_HTTPS_PORT=8443
+      - CHAOS_TARGET_CONTROL_PORT=8081
+      - CHAOS_API_TOKEN=${CHAOS_API_TOKEN:-aiops-chaos-dev-token}
+      - CHAOS_TLS_DIR=/app/data/chaos_certs
+      - LOG_LEVEL=INFO
+    volumes:
+      - chaos_certs_data:/app/data/chaos_certs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/control/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - aiops-network
+
+  # Optional Isolated Network Fault Injection Proxy (Toxiproxy)
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    container_name: aiops-toxiproxy
+    restart: unless-stopped
+    expose:
+      - "8474"
+      - "8082"
+    command: ["-host=0.0.0.0", "-config=/etc/toxiproxy/toxiproxy.json"]
+    volumes:
+      - ./chaos/toxiproxy.json:/etc/toxiproxy/toxiproxy.json:ro
+    depends_on:
+      chaos-target:
+        condition: service_healthy
+    networks:
+      - aiops-network
+
 volumes:
   app_data:
   app_logs:
   timescale_data:
   grafana_data:
+  chaos_certs_data:
 
 networks:
   aiops-network:

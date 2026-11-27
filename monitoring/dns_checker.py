@@ -11,11 +11,13 @@ import asyncio
 from dataclasses import dataclass, field
 import ipaddress
 import logging
+import socket
 
 import dns.asyncresolver
 import dns.exception
 import dns.resolver
 
+from monitoring.security import is_controlled_chaos_host
 from monitoring.timing import elapsed_ms, monotonic_now
 from monitoring.url_validator import is_ip_private_or_reserved
 
@@ -99,11 +101,12 @@ async def check_dns(
         Structured DNSResult with status, timing, resolved IPs, or error details.
     """
     cleaned_host = hostname.strip().lower()
+    chaos_target_allowed = is_controlled_chaos_host(cleaned_host)
 
     # Direct IP literal check
     try:
         ip_obj = ipaddress.ip_address(cleaned_host)
-        if is_ip_private_or_reserved(ip_obj):
+        if is_ip_private_or_reserved(ip_obj) and not chaos_target_allowed:
             return DNSResult(
                 hostname=cleaned_host,
                 is_success=False,
@@ -123,8 +126,10 @@ async def check_dns(
     except ValueError:
         pass
 
-    # Block localhost explicitly
-    if cleaned_host == "localhost" or cleaned_host.endswith(".localhost"):
+    # Block localhost explicitly unless explicitly configured in CHAOS_ALLOWED_HOSTS
+    if (
+        cleaned_host == "localhost" or cleaned_host.endswith(".localhost")
+    ) and not chaos_target_allowed:
         return DNSResult(
             hostname=cleaned_host,
             is_success=False,
@@ -136,9 +141,30 @@ async def check_dns(
     t_start = monotonic_now()
 
     try:
-        ipv4_addrs, ipv6_addrs = await asyncio.to_thread(
-            _sync_resolve, cleaned_host, timeout, nameservers
-        )
+        try:
+            ipv4_addrs, ipv6_addrs = await asyncio.to_thread(
+                _sync_resolve, cleaned_host, timeout, nameservers
+            )
+        except Exception:
+            if not chaos_target_allowed:
+                raise
+            # Fallback to OS/Docker resolver for allowlisted controlled test containers
+            addr_info = await asyncio.to_thread(
+                socket.getaddrinfo,
+                cleaned_host,
+                None,
+                socket.AF_UNSPEC,
+                socket.SOCK_STREAM,
+            )
+            ipv4_addrs = []
+            ipv6_addrs = []
+            for entry in addr_info:
+                ip_val = entry[4][0]
+                if ":" in ip_val and ip_val not in ipv6_addrs:
+                    ipv6_addrs.append(ip_val)
+                elif ":" not in ip_val and ip_val not in ipv4_addrs:
+                    ipv4_addrs.append(ip_val)
+
         duration = elapsed_ms(t_start)
 
         all_ips = ipv4_addrs + ipv6_addrs
@@ -151,11 +177,11 @@ async def check_dns(
                 error_message=f"No DNS A or AAAA records found for '{hostname}'.",
             )
 
-        # Validate anti-SSRF: Every resolved address must be public
+        # Validate anti-SSRF: Every resolved address must be public unless controlled target
         for ip_str in all_ips:
             try:
                 ip_obj = ipaddress.ip_address(ip_str)
-                if is_ip_private_or_reserved(ip_obj):
+                if is_ip_private_or_reserved(ip_obj) and not chaos_target_allowed:
                     return DNSResult(
                         hostname=cleaned_host,
                         is_success=False,

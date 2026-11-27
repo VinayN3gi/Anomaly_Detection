@@ -93,6 +93,51 @@ ON monitoring_checks(website_id, timestamp DESC);
 
 CREATE INDEX IF NOT EXISTS idx_results_website_time
 ON monitoring_results(website_id, timestamp DESC);
+
+CREATE TABLE IF NOT EXISTS chaos_experiments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT,
+    website_id INTEGER NOT NULL,
+    target_url TEXT NOT NULL,
+    scenario_name TEXT,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    created_at TEXT NOT NULL,
+    planned_start_time TEXT NOT NULL,
+    planned_end_time TEXT NOT NULL,
+    actual_start_time TEXT,
+    actual_end_time TEXT,
+    error_message TEXT,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS chaos_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fault_uuid TEXT UNIQUE NOT NULL,
+    experiment_id INTEGER NOT NULL,
+    website_id INTEGER NOT NULL,
+    target_url TEXT NOT NULL,
+    fault_type TEXT NOT NULL,
+    fault_parameters TEXT NOT NULL DEFAULT '{}',
+    sequence_order INTEGER NOT NULL DEFAULT 0,
+    scheduled_start_time TEXT NOT NULL,
+    scheduled_end_time TEXT NOT NULL,
+    actual_start_time TEXT,
+    actual_end_time TEXT,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    ground_truth_label TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'MEDIUM',
+    error_message TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (experiment_id) REFERENCES chaos_experiments(id) ON DELETE CASCADE,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_chaos_events_website_actual_window
+ON chaos_events(website_id, actual_start_time, actual_end_time);
+
+CREATE INDEX IF NOT EXISTS idx_chaos_events_experiment_seq
+ON chaos_events(experiment_id, sequence_order);
 """
 
 

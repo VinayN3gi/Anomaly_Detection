@@ -95,6 +95,33 @@ USER_AGENT: str = "AIOps-Website-Monitor/1.0 (+https://aiops-monitor.local)"
 ALLOWED_SCHEMES: tuple[str, ...] = ("http", "https")
 ALLOWED_PORTS: tuple[int, ...] = (80, 443, 8080, 8443)
 
+# Chaos Engineering & Controlled Fault Injection Settings (Phase 4)
+CHAOS_ENABLED: bool = os.getenv("CHAOS_ENABLED", "true").lower() in ("1", "true", "yes")
+CHAOS_API_TOKEN: str = os.getenv("CHAOS_API_TOKEN", "aiops-chaos-dev-token")
+CHAOS_TARGET_HTTP_URL: str = os.getenv(
+    "CHAOS_TARGET_HTTP_URL", "http://chaos-target:8080"
+)
+CHAOS_TARGET_HTTPS_URL: str = os.getenv(
+    "CHAOS_TARGET_HTTPS_URL", "https://chaos-target:8443"
+)
+CHAOS_TARGET_CONTROL_URL: str = os.getenv(
+    "CHAOS_TARGET_CONTROL_URL", "http://chaos-target:8081"
+)
+CHAOS_ALLOWED_HOSTS: tuple[str, ...] = tuple(
+    h.strip().lower()
+    for h in os.getenv(
+        "CHAOS_ALLOWED_HOSTS", "chaos-target,chaos-target-proxy,toxiproxy"
+    ).split(",")
+    if h.strip()
+)
+CHAOS_TLS_DIR: Path = Path(os.getenv("CHAOS_TLS_DIR", str(DATA_DIR / "chaos_certs")))
+TOXIPROXY_API_URL: str = os.getenv("TOXIPROXY_API_URL", "http://toxiproxy:8474")
+TOXIPROXY_ENABLED: bool = os.getenv("TOXIPROXY_ENABLED", "false").lower() in (
+    "1",
+    "true",
+    "yes",
+)
+
 # API Server defaults
 API_HOST: str = os.getenv("API_HOST", "127.0.0.1")
 API_PORT: int = int(os.getenv("API_PORT", "8000"))

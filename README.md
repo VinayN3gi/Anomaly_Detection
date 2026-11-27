@@ -98,7 +98,24 @@ AIOps-Cloud-Infrastructure-Anomaly-Detection/
 │
 ├── api/                               # REST API layer
 │   ├── __init__.py
+│   ├── chaos_router.py                # Authenticated /api/chaos/* router (Phase 4)
 │   └── app.py                         # FastAPI routes, middleware, lifespan
+│
+├── chaos/                             # Chaos engineering engine & scheduler (Phase 4)
+│   ├── __init__.py
+│   ├── engine.py                      # ChaosEngine fault execution & recovery
+│   ├── scenarios.py                   # 7 predefined reusable chaos scenarios
+│   ├── scheduler.py                   # APScheduler fault experiment dispatcher
+│   ├── target_client.py               # HTTP + Toxiproxy control client
+│   └── toxiproxy.json                 # Isolated Toxiproxy proxy definitions
+│
+├── chaos_target/                      # Isolated chaos test website microservice (Phase 4)
+│   ├── __init__.py
+│   ├── app.py                         # Target endpoints (/, /health, /status) & control plane
+│   ├── cert_manager.py                # Ephemeral test CA & leaf X.509 cert generator
+│   ├── fault_state.py                 # Runtime latency/HTTP 5xx/degradation state controller
+│   ├── server.py                      # Multi-listener HTTP (8080), HTTPS (8443), Control (8081)
+│   └── Dockerfile                     # Dedicated container image for chaos test target
 │
 ├── monitoring/                        # Core probing and security engines
 │   ├── __init__.py
@@ -116,7 +133,8 @@ AIOps-Cloud-Infrastructure-Anomaly-Detection/
 │   ├── db.py                          # SQLite schema initialization and legacy queries
 │   ├── connection.py                  # Async SQLAlchemy engine factory (Phase 3)
 │   ├── timescale.py                   # TimescaleDB DDL: hypertables, aggregates, policies (Phase 3)
-│   ├── models.py                      # SQLAlchemy 2.0 declarative models (Website, MonitoringResult)
+│   ├── models.py                      # SQLAlchemy 2.0 ORM models (Website, MonitoringResult, Chaos*)
+│   ├── chaos_repository.py            # Async ChaosRepository & ground-truth queries (Phase 4)
 │   └── repository.py                  # Sync MonitoringRepository + Async AsyncMonitoringRepository
 │
 ├── services/                          # Domain business logic
@@ -129,6 +147,7 @@ AIOps-Cloud-Infrastructure-Anomaly-Detection/
 │
 ├── models/                            # Data contracts and schemas
 │   ├── __init__.py
+│   ├── chaos_schemas.py               # Pydantic v2 schemas for chaos & ground-truth APIs
 │   └── schemas.py                     # Pydantic v2 request/response schemas
 │
 ├── config/                            # Structured configuration & logging
@@ -142,7 +161,7 @@ AIOps-Cloud-Infrastructure-Anomaly-Detection/
 ├── alerting/                          # Alerting and webhook dispatchers (Phase 4)
 │   └── __init__.py
 │
-├── tests/                             # Automated test suite (172 tests)
+├── tests/                             # Automated test suite (193 tests)
 │   ├── __init__.py
 │   ├── test_setup.py                  # Environment and directory structure tests
 │   ├── test_security.py               # Anti-SSRF boundary tests
@@ -157,7 +176,10 @@ AIOps-Cloud-Infrastructure-Anomaly-Detection/
 │   ├── test_api.py                    # FastAPI endpoint integration tests
 │   ├── test_scheduler.py              # APScheduler interval, concurrency, and lifecycle tests
 │   ├── test_async_repository.py       # Async repository methods (Phase 3)
-│   └── test_timescaledb.py            # TimescaleDB connection and DDL tests (Phase 3)
+│   ├── test_timescaledb.py            # TimescaleDB connection and DDL tests (Phase 3)
+│   ├── test_chaos_target.py           # Controlled chaos test service & fault modes (Phase 4)
+│   ├── test_chaos_engine_and_labels.py # ChaosEngine, scheduler, recovery & labels (Phase 4)
+│   └── test_chaos_api.py              # Chaos API authorization, validation & lifecycle (Phase 4)
 │
 ├── data/                              # Local database and persistent storage
 ├── alembic/                           # Database migration scripts (Phase 3)
@@ -388,7 +410,106 @@ curl -X POST "http://127.0.0.1:8000/api/v1/websites" \
 
 ---
 
-## 8. Running the Test Suite
+## 8. Phase 4: Chaos Engineering & Controlled Fault Injection
+
+### Purpose & Safety Boundaries
+
+Phase 4 adds **controlled chaos engineering** to validate the monitoring engine end-to-end and generate **exact UTC ground-truth labels** for training and evaluating future AIOps anomaly detection models.
+
+**Strict Security Restrictions:**
+- **Controlled Targets Only:** Fault injection is strictly restricted via `CHAOS_ALLOWED_HOSTS` (default: `chaos-target,chaos-target-proxy,toxiproxy`). Attempting to create chaos experiments targeting public URLs (such as `https://example.com`) or non-allowlisted hosts is rejected with `HTTP 403`.
+- **Authenticated Control Plane:** All `/api/chaos/*` endpoints and `/control/*` target endpoints require a valid `X-Chaos-Token` or `Authorization: Bearer <CHAOS_API_TOKEN>` credential (and fail with `HTTP 403` when `CHAOS_ENABLED=false`).
+- **Private Keys Excluded from Git:** Ephemeral test TLS private keys generated for SSL experiments reside strictly in gitignored `data/chaos_certs/` (`*.key`, `*.pem`, `*.crt`).
+- **Zero Synthetic Monitoring Corruption:** `ChaosEngine` never edits `monitoring_results`. Every latency spike, HTTP 5xx, TLS error, and connection failure is independently observed by the Phase 2 monitoring engine.
+
+### Test Website Architecture (`chaos-target`)
+
+`chaos_target` runs inside Docker Compose on the isolated `aiops-network` bridge with no public ports exposed:
+- **Port `8080` (HTTP) / `8443` (HTTPS):** Monitored website endpoints (`GET /`, `GET /health`, `GET /status`, plus internal `GET /_live`).
+- **Port `8081` (Control Plane):** Authenticated internal control API (`POST /control/fault`, `POST /control/ssl`, `POST /control/connection`, `POST /control/reset`) that injects faults and resets the service cleanly even when port `8080`/`8443` listeners are shut down for outage simulation.
+- **Optional Toxiproxy (`toxiproxy`):** Isolated container proxy mapping internal port `8082` to `chaos-target:8080` (`chaos/toxiproxy.json`) with control port `8474` restricted to `aiops-network`.
+
+### Available Fault Types & Scenarios
+
+| Fault Type | Ground-Truth Label | Capabilities |
+|---|---|---|
+| `baseline_normal` | `NORMAL` | Clean baseline without faults |
+| `latency` | `HIGH_LATENCY` | Fixed delay or random latency within `[min_latency_ms, max_latency_ms]` |
+| `http_error` | `HTTP_ERROR` | HTTP `500`, `502`, `503` with configurable `error_rate` and `burst_count` |
+| `performance_degradation` | `PERFORMANCE_DEGRADATION` | Gradual linear latency ramp (`start_latency_ms` → `target_latency_ms`) |
+| `connection_failure` | `CONNECTION_FAILURE` | Controlled HTTP/HTTPS listener stop/start or Toxiproxy outage |
+| `ssl_anomaly` | `SSL_ANOMALY` | Test-only `expired`, `almost_expired`, or `valid` X.509 certificates |
+
+> **SSL Validation Behavior:** By default, Python's system trust store rejects untrusted self-signed certificates with `SSLCertVerificationError` (`ssl_valid=False`). When using `TestCertificateManager`, expired certs trigger `SSLCertVerificationError` / `SSLCertificateExpiredError`, and restoring `"valid"` restores normal TLS handshakes.
+
+Predefined scenario presets (`GET /api/chaos/scenarios`):
+1. `normal_baseline`
+2. `latency_spike`
+3. `http_error_burst`
+4. `gradual_degradation`
+5. `connection_outage`
+6. `ssl_expiration`
+7. `mixed_faults` (sequential multi-fault campaign with per-step ground-truth windows)
+
+### Ground-Truth Labeling & Database Schema
+
+Created via Alembic migration [002_phase4_chaos_tables.py](alembic/versions/002_phase4_chaos_tables.py):
+- `chaos_experiments`: Experiment metadata, target website FK, lifecycle `status` (`PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`), `planned_*` timestamps, and `actual_*` execution timestamps.
+- `chaos_events`: Append-only per-fault execution records containing `fault_uuid`, `experiment_id`, `website_id`, `fault_type`, `fault_parameters`, `scheduled_*` vs `actual_*` UTC timestamps, `ground_truth_label`, and `severity`.
+- **Overlap Classification:** `ChaosRepository.classify_probe_timestamp(website_id, ts)` checks whether a probe timestamp falls within an executed anomalous event `[actual_start_time, actual_end_time]`, returning `NORMAL` for periods outside faults and for `baseline_normal` windows. `ChaosRepository.get_labeled_monitoring_results()` joins `monitoring_results` with `chaos_events`.
+
+### Chaos REST API Reference
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/chaos/scenarios` | List predefined chaos scenarios |
+| `POST` | `/api/chaos/experiments` | Create experiment from scenario preset or custom faults |
+| `GET` | `/api/chaos/experiments` | List chaos experiments |
+| `GET` | `/api/chaos/experiments/{experiment_id}` | Get experiment and child fault events |
+| `POST` | `/api/chaos/experiments/{experiment_id}/start` | Start a pending experiment (`?wait_for_completion=true` optional) |
+| `POST` | `/api/chaos/experiments/{experiment_id}/cancel` | Cancel experiment and immediately recover test service |
+| `GET` | `/api/chaos/events` | List individual fault events |
+| `GET` | `/api/chaos/events/{event_id}` | Get single fault event |
+| `GET` | `/api/chaos/labels` | Query executed ground-truth anomaly windows |
+| `GET` | `/api/chaos/labels/website/{website_id}` | Query ground-truth labels for a website |
+| `GET` | `/api/chaos/labels/website/{website_id}/classify` | Classify a probe timestamp against fault windows |
+| `GET` | `/api/chaos/labels/website/{website_id}/dataset` | Join `monitoring_results` with `chaos_events` labels |
+
+### Docker Startup & Example Experiment
+
+```bash
+# Start full stack (API, TimescaleDB, Grafana, Chaos Target, Toxiproxy)
+docker compose up -d --build
+
+# Shutdown cleanly
+docker compose down
+```
+
+Register controlled target and launch a latency experiment:
+```bash
+# 1. Register the controlled internal test service
+curl -X POST "http://127.0.0.1:8000/api/v1/websites" \
+     -H "Content-Type: application/json" \
+     -d '{"url": "http://chaos-target:8080", "name": "Chaos Target", "check_interval": 60}'
+
+# 2. Create a latency spike experiment (authenticated)
+curl -X POST "http://127.0.0.1:8000/api/chaos/experiments" \
+     -H "Content-Type: application/json" \
+     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -d '{"website_id": 1, "scenario_name": "latency_spike", "scenario_overrides": {"latency_ms": 2000, "duration_seconds": 180}}'
+
+# 3. Start experiment 1
+curl -X POST "http://127.0.0.1:8000/api/chaos/experiments/1/start" \
+     -H "X-Chaos-Token: aiops-chaos-dev-token"
+
+# 4. Retrieve labeled monitoring telemetry
+curl -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     "http://127.0.0.1:8000/api/chaos/labels/website/1/dataset"
+```
+
+---
+
+## 9. Running the Test Suite
 
 Execute the test suite with coverage and verbose reporting:
 
@@ -396,7 +517,7 @@ Execute the test suite with coverage and verbose reporting:
 pytest -v
 ```
 
-The test suite validates (172 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19):
+The test suite validates (193 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21):
 - Project directories and required dependencies (`test_setup.py`)
 - Anti-SSRF boundary enforcement and URL normalization (`test_security.py`)
 - Real-time HTTP/DNS/SSL probe behavior and error classification (`test_monitoring_engine.py`)
@@ -405,9 +526,12 @@ The test suite validates (172 tests total — Phase 1: 88, Phase 2: 65, Phase 3:
 - Scheduler due-time interval evaluation and dispatching (`test_scheduler.py`)
 - Async repository CRUD, percentile statistics, and time-range queries (`test_async_repository.py`)
 - TimescaleDB connection validation, DDL generation, and graceful skip on SQLite (`test_timescaledb.py`)
+- Controlled chaos test website fault injection, SSL cert swap, and reset (`test_chaos_target.py`)
+- ChaosEngine execution, fault scheduler, crash recovery, and ground-truth labels (`test_chaos_engine_and_labels.py`)
+- Authenticated `/api/chaos/*` endpoints and target allowlist enforcement (`test_chaos_api.py`)
 
 ---
 
-## 9. License
+## 10. License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

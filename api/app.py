@@ -15,7 +15,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 import config
+from api.chaos_router import router as chaos_router, set_chaos_engine
+from chaos.engine import ChaosEngine
+from chaos.scheduler import ChaosScheduler
 from config.logging_config import get_logger, setup_logging
+from database.chaos_repository import ChaosRepository
 from database.db import get_aggregate_stats, init_db
 from models.schemas import (
     CheckResultResponse,
@@ -39,18 +43,36 @@ logger = get_logger("aiops.api")
 # Shared global service and scheduler instances
 service = WebsiteService()
 scheduler = MonitoringScheduler()
+chaos_engine = ChaosEngine(repository=ChaosRepository())
+chaos_scheduler = ChaosScheduler(
+    engine=chaos_engine,
+    apscheduler_instance=scheduler.scheduler,
+)
+set_chaos_engine(chaos_engine)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    """Application lifecycle management for database and background scheduler."""
+    """Application lifecycle management for database and background schedulers."""
     logger.info("Initializing %s v%s...", config.PROJECT_NAME, config.PROJECT_VERSION)
-    init_db()
+    init_db(db_path=service.db_path)
     config.ensure_directories_exist()
+
+    # Point chaos repository to isolated test DB if overridden on service
+    if service.db_path is not None:
+        chaos_engine.repository = ChaosRepository(db_url_or_path=service.db_path)
+    else:
+        chaos_engine.repository = ChaosRepository()
+
     scheduler.start()
-    logger.info("Background monitoring scheduler started successfully.")
+    if config.CHAOS_ENABLED:
+        await chaos_scheduler.startup()
+    logger.info("Background monitoring and chaos schedulers started successfully.")
     yield
-    logger.info("Shutting down background monitoring scheduler...")
+    logger.info("Shutting down background schedulers...")
+    await chaos_scheduler.shutdown()
+    if chaos_engine.repository.engine is not None:
+        await chaos_engine.repository.engine.dispose()
     await scheduler.stop()
     logger.info("Platform shutdown complete.")
 
@@ -73,6 +95,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Register Chaos Engineering Router (Phase 4)
+app.include_router(chaos_router)
 
 
 @app.middleware("http")

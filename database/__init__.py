@@ -18,7 +18,13 @@ from database.db import (
     init_db,
     save_check_result,
 )
-from database.models import Base, MonitoringResult, Website
+from database.chaos_repository import (
+    ChaosEventNotFoundError,
+    ChaosRepository,
+    ChaosStateError,
+    ExperimentNotFoundError,
+)
+from database.models import Base, ChaosEvent, ChaosExperiment, MonitoringResult, Website
 from database.repository import (
     AsyncMonitoringRepository,
     MonitoringRepository,
@@ -37,10 +43,16 @@ __all__ = [
     "Base",
     "Website",
     "MonitoringResult",
+    "ChaosExperiment",
+    "ChaosEvent",
     "MonitoringRepository",
     "AsyncMonitoringRepository",
+    "ChaosRepository",
     "WebsiteNotFoundError",
     "WebsiteAlreadyExistsError",
+    "ExperimentNotFoundError",
+    "ChaosEventNotFoundError",
+    "ChaosStateError",
     "init_db",
     "get_db",
     "save_check_result",

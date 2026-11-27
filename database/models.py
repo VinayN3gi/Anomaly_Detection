@@ -17,6 +17,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     String,
     Text,
     TypeDecorator,
@@ -206,3 +207,148 @@ class MonitoringResult(Base):
 
 # Backward-compatible alias
 MonitoringCheck = MonitoringResult
+
+
+def _format_dt(value: Any) -> str | None:
+    """Format a datetime or string timestamp safely to ISO 8601."""
+    if value is None:
+        return None
+    return value.isoformat() if isinstance(value, datetime) else str(value)
+
+
+class ChaosExperiment(Base):
+    """Controlled chaos experiment definition and lifecycle tracking."""
+
+    __tablename__ = "chaos_experiments"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    website_id = Column(
+        Integer,
+        ForeignKey("websites.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    target_url = Column(String(2048), nullable=False)
+    scenario_name = Column(String(100), nullable=True, index=True)
+    status = Column(String(32), nullable=False, default="PENDING", index=True)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    planned_start_time = Column(UTCDateTime, nullable=False, index=True)
+    planned_end_time = Column(UTCDateTime, nullable=False, index=True)
+    actual_start_time = Column(UTCDateTime, nullable=True)
+    actual_end_time = Column(UTCDateTime, nullable=True)
+    error_message = Column(Text, nullable=True)
+
+    website = relationship("Website")
+    events = relationship(
+        "ChaosEvent",
+        back_populates="experiment",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="ChaosEvent.sequence_order",
+    )
+
+    def to_dict(self, include_events: bool = True) -> dict[str, Any]:
+        """Serialize experiment metadata and optional child fault events."""
+        data: dict[str, Any] = {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "website_id": self.website_id,
+            "target_url": self.target_url,
+            "scenario_name": self.scenario_name,
+            "status": self.status,
+            "created_at": _format_dt(self.created_at),
+            "planned_start_time": _format_dt(self.planned_start_time),
+            "planned_end_time": _format_dt(self.planned_end_time),
+            "actual_start_time": _format_dt(self.actual_start_time),
+            "actual_end_time": _format_dt(self.actual_end_time),
+            "error_message": self.error_message,
+        }
+        if include_events:
+            data["events"] = [ev.to_dict() for ev in (self.events or [])]
+        return data
+
+
+class ChaosEvent(Base):
+    """Individual fault injection event and ML ground-truth anomaly label."""
+
+    __tablename__ = "chaos_events"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    fault_uuid = Column(String(36), unique=True, nullable=False, index=True)
+    experiment_id = Column(
+        Integer,
+        ForeignKey("chaos_experiments.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    website_id = Column(
+        Integer,
+        ForeignKey("websites.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    target_url = Column(String(2048), nullable=False)
+    fault_type = Column(String(64), nullable=False, index=True)
+    fault_parameters = Column(JSON, nullable=False, default=dict)
+    sequence_order = Column(Integer, nullable=False, default=0)
+
+    scheduled_start_time = Column(UTCDateTime, nullable=False, index=True)
+    scheduled_end_time = Column(UTCDateTime, nullable=False, index=True)
+    actual_start_time = Column(UTCDateTime, nullable=True, index=True)
+    actual_end_time = Column(UTCDateTime, nullable=True, index=True)
+
+    status = Column(String(32), nullable=False, default="PENDING", index=True)
+    ground_truth_label = Column(String(64), nullable=False, index=True)
+    severity = Column(String(32), nullable=False, default="MEDIUM")
+    error_message = Column(Text, nullable=True)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    experiment = relationship("ChaosExperiment", back_populates="events")
+    website = relationship("Website")
+
+    __table_args__ = (
+        Index(
+            "idx_chaos_events_website_actual_window",
+            "website_id",
+            "actual_start_time",
+            "actual_end_time",
+        ),
+        Index(
+            "idx_chaos_events_experiment_seq",
+            "experiment_id",
+            "sequence_order",
+        ),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize fault event and ground-truth label fields."""
+        return {
+            "id": self.id,
+            "fault_uuid": self.fault_uuid,
+            "experiment_id": self.experiment_id,
+            "website_id": self.website_id,
+            "target_url": self.target_url,
+            "fault_type": self.fault_type,
+            "fault_parameters": self.fault_parameters or {},
+            "sequence_order": self.sequence_order,
+            "scheduled_start_time": _format_dt(self.scheduled_start_time),
+            "scheduled_end_time": _format_dt(self.scheduled_end_time),
+            "actual_start_time": _format_dt(self.actual_start_time),
+            "actual_end_time": _format_dt(self.actual_end_time),
+            "status": self.status,
+            "ground_truth_label": self.ground_truth_label,
+            "severity": self.severity,
+            "error_message": self.error_message,
+            "created_at": _format_dt(self.created_at),
+        }
