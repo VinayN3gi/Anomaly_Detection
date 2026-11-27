@@ -16,11 +16,13 @@ from fastapi.responses import JSONResponse
 
 import config
 from api.chaos_router import router as chaos_router, set_chaos_engine
+from api.feature_router import router as feature_router, set_feature_repository
 from chaos.engine import ChaosEngine
 from chaos.scheduler import ChaosScheduler
 from config.logging_config import get_logger, setup_logging
 from database.chaos_repository import ChaosRepository
 from database.db import get_aggregate_stats, init_db
+from database.feature_repository import FeatureRepository
 from models.schemas import (
     CheckResultResponse,
     WebsiteCreate,
@@ -29,6 +31,7 @@ from models.schemas import (
     WebsiteUpdate,
 )
 from monitoring.security import SecurityValidationError
+from scheduler.feature_scheduler import FeatureProcessingScheduler
 from scheduler.monitor_scheduler import MonitoringScheduler
 from services.website_service import (
     WebsiteAlreadyExistsError,
@@ -50,6 +53,13 @@ chaos_scheduler = ChaosScheduler(
 )
 set_chaos_engine(chaos_engine)
 
+# Phase 5: shared feature repository and optional background scheduler
+_feature_repo = FeatureRepository()
+set_feature_repository(_feature_repo)
+feature_scheduler = FeatureProcessingScheduler(
+    apscheduler_instance=scheduler.scheduler,
+)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -67,10 +77,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     scheduler.start()
     if config.CHAOS_ENABLED:
         await chaos_scheduler.startup()
+    if config.FEATURE_SCHEDULER_ENABLED:
+        feature_scheduler.start()
     logger.info("Background monitoring and chaos schedulers started successfully.")
     yield
     logger.info("Shutting down background schedulers...")
     await chaos_scheduler.shutdown()
+    if config.FEATURE_SCHEDULER_ENABLED:
+        await feature_scheduler.stop()
     if chaos_engine.repository.engine is not None:
         await chaos_engine.repository.engine.dispose()
     await scheduler.stop()
@@ -98,6 +112,9 @@ app.add_middleware(
 
 # Register Chaos Engineering Router (Phase 4)
 app.include_router(chaos_router)
+
+# Register Feature Engineering Router (Phase 5)
+app.include_router(feature_router)
 
 
 @app.middleware("http")

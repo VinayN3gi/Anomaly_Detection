@@ -39,6 +39,7 @@ SCHEDULER_DIR: Path = PROJECT_ROOT / "scheduler"
 API_DIR: Path = PROJECT_ROOT / "api"
 ANOMALY_DETECTION_DIR: Path = PROJECT_ROOT / "anomaly_detection"
 ALERTING_DIR: Path = PROJECT_ROOT / "alerting"
+FEATURE_ENGINEERING_DIR: Path = PROJECT_ROOT / "feature_engineering"
 
 # Database path (SQLite default, PostgreSQL/TimescaleDB supported)
 DEFAULT_DB_PATH: Path = DATA_DIR / "monitoring.db"
@@ -173,6 +174,7 @@ PROJECT_DIRECTORIES: tuple[Path, ...] = (
     API_DIR,
     ANOMALY_DETECTION_DIR,
     ALERTING_DIR,
+    FEATURE_ENGINEERING_DIR,
 )
 
 
