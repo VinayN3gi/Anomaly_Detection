@@ -12,16 +12,44 @@ from typing import Any
 from sqlalchemy import (
     Boolean,
     Column,
+    DateTime,
     Float,
     ForeignKey,
     Index,
     Integer,
     String,
     Text,
+    TypeDecorator,
 )
 from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
+
+
+class UTCDateTime(TypeDecorator):
+    """DateTime type that accepts both datetime instances and ISO-formatted strings,
+    ensuring all values are UTC-aware and compatible with PostgreSQL TIMESTAMPTZ
+    and SQLite DATETIME.
+    """
+
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value: Any, dialect: Any) -> datetime | None:
+        if value is None:
+            return None
+        if isinstance(value, str):
+            clean_str = value.replace("Z", "+00:00")
+            dt = datetime.fromisoformat(clean_str)
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        if isinstance(value, datetime):
+            return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return value
+
+    def process_result_value(self, value: Any, dialect: Any) -> datetime | None:
+        if value is not None and isinstance(value, datetime) and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
 
 
 class Website(Base):
@@ -35,14 +63,15 @@ class Website(Base):
     check_interval = Column(Integer, nullable=False, default=60)
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(
-        String(50),
+        UTCDateTime,
         nullable=False,
-        default=lambda: datetime.now(timezone.utc).isoformat(),
+        default=lambda: datetime.now(timezone.utc),
     )
     updated_at = Column(
-        String(50),
+        UTCDateTime,
         nullable=False,
-        default=lambda: datetime.now(timezone.utc).isoformat(),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
     )
 
     # One-to-many relationship with monitoring results, cascading delete
@@ -55,21 +84,34 @@ class Website(Base):
 
     def to_dict(self) -> dict[str, Any]:
         """Convert website model to dictionary representation."""
+        created = (
+            self.created_at.isoformat()
+            if isinstance(self.created_at, datetime)
+            else str(self.created_at)
+        )
+        updated = (
+            self.updated_at.isoformat()
+            if isinstance(self.updated_at, datetime)
+            else str(self.updated_at)
+        )
         return {
             "id": self.id,
             "url": self.url,
             "name": self.name,
             "check_interval": self.check_interval,
             "is_active": bool(self.is_active),
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
+            "created_at": created,
+            "updated_at": updated,
         }
 
 
 class MonitoringResult(Base):
-    """Telemetry observations and timing metrics from an individual probe."""
+    """Telemetry observations and timing metrics from an individual probe.
 
-    __tablename__ = "monitoring_checks"
+    Configured for TimescaleDB hypertable partitioning along the timestamp column.
+    """
+
+    __tablename__ = "monitoring_results"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     website_id = Column(
@@ -79,13 +121,13 @@ class MonitoringResult(Base):
         index=True,
     )
     timestamp = Column(
-        String(50),
+        UTCDateTime,
         nullable=False,
         index=True,
-        default=lambda: datetime.now(timezone.utc).isoformat(),
+        default=lambda: datetime.now(timezone.utc),
     )
 
-    # Core Phase 2 timing measurements (in ms, NULL when unperformed)
+    # Core Phase 2 & 3 timing measurements (in ms, NULL when unperformed)
     dns_lookup_ms = Column(Float, nullable=True)
     tcp_connect_ms = Column(Float, nullable=True)
     tls_handshake_ms = Column(Float, nullable=True)
@@ -120,14 +162,21 @@ class MonitoringResult(Base):
 
     website = relationship("Website", back_populates="results")
 
-    __table_args__ = (Index("idx_checks_website_timestamp", "website_id", "timestamp"),)
+    __table_args__ = (
+        Index("idx_monitoring_results_website_timestamp", "website_id", "timestamp"),
+    )
 
     def to_dict(self) -> dict[str, Any]:
         """Convert monitoring result to dictionary representation."""
+        ts = (
+            self.timestamp.isoformat()
+            if isinstance(self.timestamp, datetime)
+            else str(self.timestamp)
+        )
         return {
             "id": self.id,
             "website_id": self.website_id,
-            "timestamp": self.timestamp,
+            "timestamp": ts,
             "dns_lookup_ms": self.dns_lookup_ms,
             "tcp_connect_ms": self.tcp_connect_ms,
             "tls_handshake_ms": self.tls_handshake_ms,
@@ -153,3 +202,7 @@ class MonitoringResult(Base):
             "dns_time_ms": self.dns_time_ms,
             "ssl_days_remaining": self.ssl_days_remaining,
         }
+
+
+# Backward-compatible alias
+MonitoringCheck = MonitoringResult

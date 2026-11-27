@@ -6,4 +6,3 @@ pattern drift using Scikit-Learn, Statsmodels, and Ruptures.
 """
 
 __all__ = []
-

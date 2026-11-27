@@ -107,4 +107,3 @@ def setup_logging(
 def get_logger(name: str) -> logging.Logger:
     """Return a configured logger instance with the given module name."""
     return logging.getLogger(name)
-

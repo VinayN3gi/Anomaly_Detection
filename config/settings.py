@@ -45,6 +45,45 @@ DEFAULT_DB_PATH: Path = DATA_DIR / "monitoring.db"
 DB_PATH: Path = Path(os.getenv("DATABASE_PATH", str(DEFAULT_DB_PATH)))
 DATABASE_URL: str = os.getenv("DATABASE_URL", f"sqlite:///{DB_PATH}")
 
+# PostgreSQL / TimescaleDB specific connection details
+POSTGRES_USER: str = os.getenv("POSTGRES_USER", "aiops_user")
+POSTGRES_PASSWORD: str = os.getenv("POSTGRES_PASSWORD", "aiops_password")
+POSTGRES_DB: str = os.getenv("POSTGRES_DB", "aiops_monitoring")
+POSTGRES_HOST: str = os.getenv("POSTGRES_HOST", "localhost")
+POSTGRES_PORT: int = int(os.getenv("POSTGRES_PORT", "5432"))
+
+# Database connection pooling parameters
+DB_POOL_SIZE: int = int(os.getenv("DB_POOL_SIZE", "10"))
+DB_MAX_OVERFLOW: int = int(os.getenv("DB_MAX_OVERFLOW", "20"))
+DB_POOL_TIMEOUT: float = float(os.getenv("DB_POOL_TIMEOUT", "30.0"))
+DB_POOL_RECYCLE: int = int(os.getenv("DB_POOL_RECYCLE", "3600"))
+
+# TimescaleDB retention and compression policies
+TIMESCALE_COMPRESSION_AGE: str = os.getenv("TIMESCALE_COMPRESSION_AGE", "7 days")
+TIMESCALE_RETENTION_AGE: str = os.getenv("TIMESCALE_RETENTION_AGE", "30 days")
+
+
+def get_async_database_url(sync_url: str | None = None) -> str:
+    """Derive asynchronous database URL compatible with asyncpg / aiosqlite.
+
+    Args:
+        sync_url: Optional synchronous connection string (defaults to DATABASE_URL).
+
+    Returns:
+        Asynchronous driver connection string.
+    """
+    url = sync_url or os.getenv("ASYNC_DATABASE_URL") or DATABASE_URL
+    if url.startswith("postgresql://"):
+        return url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    elif url.startswith("postgres://"):
+        return url.replace("postgres://", "postgresql+asyncpg://", 1)
+    elif url.startswith("sqlite:///"):
+        return url.replace("sqlite:///", "sqlite+aiosqlite:///", 1)
+    return url
+
+
+ASYNC_DATABASE_URL: str = get_async_database_url()
+
 # Monitoring engine defaults
 DEFAULT_CHECK_INTERVAL: int = int(os.getenv("DEFAULT_CHECK_INTERVAL", "60"))
 REQUEST_TIMEOUT: float = float(os.getenv("REQUEST_TIMEOUT", "10.0"))
@@ -88,4 +127,3 @@ def ensure_directories_exist() -> None:
     """Create essential project directories if they do not exist."""
     for directory in PROJECT_DIRECTORIES:
         directory.mkdir(parents=True, exist_ok=True)
-

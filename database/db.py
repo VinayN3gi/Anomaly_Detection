@@ -58,8 +58,41 @@ CREATE TABLE IF NOT EXISTS monitoring_checks (
     FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS monitoring_results (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    website_id INTEGER NOT NULL,
+    timestamp TEXT NOT NULL,
+    is_up INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    http_status_code INTEGER,
+    response_time_ms REAL NOT NULL,
+    ttfb_ms REAL NOT NULL,
+    dns_time_ms REAL NOT NULL,
+    ssl_valid INTEGER,
+    ssl_expiry_date TEXT,
+    ssl_days_remaining INTEGER,
+    response_size_bytes INTEGER NOT NULL,
+    redirect_count INTEGER NOT NULL DEFAULT 0,
+    resolved_ip TEXT,
+    error_message TEXT,
+    dns_lookup_ms REAL,
+    tcp_connect_ms REAL,
+    tls_handshake_ms REAL,
+    download_ms REAL,
+    total_time_ms REAL,
+    http_status INTEGER,
+    ssl_expiry_days INTEGER,
+    dns_success INTEGER NOT NULL DEFAULT 1,
+    is_success INTEGER NOT NULL DEFAULT 1,
+    error_type TEXT,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_checks_website_time
 ON monitoring_checks(website_id, timestamp DESC);
+
+CREATE INDEX IF NOT EXISTS idx_results_website_time
+ON monitoring_results(website_id, timestamp DESC);
 """
 
 
@@ -182,7 +215,46 @@ def save_check_result(
                 err_type,
             ),
         )
-        return cursor.lastrowid or 0
+        rowid = cursor.lastrowid or 0
+        try:
+            query_results = query.replace("monitoring_checks", "monitoring_results", 1)
+            conn.execute(
+                query_results,
+                (
+                    website_id,
+                    result.timestamp,
+                    is_up_int,
+                    result.status,
+                    http_code,
+                    total_time or 0.0,
+                    result.ttfb_ms or 0.0,
+                    dns_time or 0.0,
+                    (
+                        None
+                        if result.ssl_valid is None
+                        else (1 if result.ssl_valid else 0)
+                    ),
+                    result.ssl_expiry_date,
+                    ssl_days,
+                    result.response_size_bytes or 0,
+                    result.redirect_count or 0,
+                    result.resolved_ip,
+                    result.error_message,
+                    dns_time,
+                    getattr(result, "tcp_connect_ms", None),
+                    getattr(result, "tls_handshake_ms", None),
+                    getattr(result, "download_ms", None),
+                    total_time,
+                    http_code,
+                    ssl_days,
+                    dns_succ,
+                    is_succ,
+                    err_type,
+                ),
+            )
+        except Exception:
+            pass
+        return rowid
 
 
 def get_recent_checks(

@@ -83,7 +83,8 @@ flowchart TD
 - **HTTP Client:** [HTTPX](https://www.python-httpx.org/) (Asynchronous, HTTP/1.1 and HTTP/2)
 - **DNS & Cryptography:** `dnspython`, `cryptography`
 - **Scheduler:** `APScheduler` (Background periodic execution)
-- **Database & ORM:** SQLite3 (dev), `SQLAlchemy` 2.0, `psycopg2-binary` (PostgreSQL / TimescaleDB)
+- **Database & ORM:** SQLite3 (dev), `SQLAlchemy` 2.0 async (`asyncpg` / `aiosqlite`), PostgreSQL / TimescaleDB (production)
+- **Migrations:** `Alembic` (auto-generate, dialect-aware: SQLite ↔ PostgreSQL / TimescaleDB)
 - **Data & Machine Learning:** `pandas`, `numpy`, `scikit-learn`, `statsmodels`, `ruptures`, `mlflow`
 - **Containerization:** Docker, Docker Compose
 - **Testing:** `pytest`, `pytest-asyncio`
@@ -113,8 +114,10 @@ AIOps-Cloud-Infrastructure-Anomaly-Detection/
 ├── database/                          # Persistence layer
 │   ├── __init__.py
 │   ├── db.py                          # SQLite schema initialization and legacy queries
+│   ├── connection.py                  # Async SQLAlchemy engine factory (Phase 3)
+│   ├── timescale.py                   # TimescaleDB DDL: hypertables, aggregates, policies (Phase 3)
 │   ├── models.py                      # SQLAlchemy 2.0 declarative models (Website, MonitoringResult)
-│   └── repository.py                  # MonitoringRepository CRUD and aggregation layer
+│   └── repository.py                  # Sync MonitoringRepository + Async AsyncMonitoringRepository
 │
 ├── services/                          # Domain business logic
 │   ├── __init__.py
@@ -139,7 +142,7 @@ AIOps-Cloud-Infrastructure-Anomaly-Detection/
 ├── alerting/                          # Alerting and webhook dispatchers (Phase 4)
 │   └── __init__.py
 │
-├── tests/                             # Automated test suite (153 tests)
+├── tests/                             # Automated test suite (172 tests)
 │   ├── __init__.py
 │   ├── test_setup.py                  # Environment and directory structure tests
 │   ├── test_security.py               # Anti-SSRF boundary tests
@@ -152,9 +155,14 @@ AIOps-Cloud-Infrastructure-Anomaly-Detection/
 │   ├── test_monitoring_engine.py      # HTTP/DNS/SSL probe unit tests
 │   ├── test_database.py               # SQLite persistence and query tests
 │   ├── test_api.py                    # FastAPI endpoint integration tests
-│   └── test_scheduler.py              # APScheduler interval, concurrency, and lifecycle tests
+│   ├── test_scheduler.py              # APScheduler interval, concurrency, and lifecycle tests
+│   ├── test_async_repository.py       # Async repository methods (Phase 3)
+│   └── test_timescaledb.py            # TimescaleDB connection and DDL tests (Phase 3)
 │
 ├── data/                              # Local database and persistent storage
+├── alembic/                           # Database migration scripts (Phase 3)
+│   ├── env.py                         # Async-aware migration environment
+│   └── versions/                      # Migration revision files
 ├── config.py                          # Centralized environment configuration
 ├── main.py                            # CLI entry-point and server launcher
 ├── requirements.txt                   # Locked project dependencies
@@ -168,7 +176,114 @@ AIOps-Cloud-Infrastructure-Anomaly-Detection/
 
 ---
 
-## 5. Getting Started
+## 5. Database Architecture (Phase 3)
+
+### Table Design
+
+| Table | Purpose | Backend |
+|---|---|---|
+| `monitoring_checks` | Legacy Phase 1/2 SQLite table (retained for backward compatibility) | SQLite / PostgreSQL |
+| `monitoring_results` | Phase 3 production table with `UTCDateTime` support and TimescaleDB hypertable | PostgreSQL / TimescaleDB |
+| `websites` | Website registry with activation status and configurable check interval | SQLite / PostgreSQL |
+
+### TimescaleDB Hypertable
+
+`monitoring_results` is converted to a **TimescaleDB hypertable** partitioned on the `timestamp` column with 1-day chunk intervals (`DEFAULT_CHUNK_INTERVAL = "1 day"`). This enables:
+- Sub-second time-range queries across millions of rows
+- Native percentile functions (`percentile_cont`)
+- Automatic chunk compression and data retention
+
+```sql
+SELECT create_hypertable(
+    'monitoring_results',
+    'timestamp',
+    chunk_time_interval => INTERVAL '1 day',
+    if_not_exists => TRUE,
+    migrate_data => TRUE
+);
+```
+
+### Continuous Aggregates
+
+Three materialized aggregate views are created with `WITH NO DATA` for fast dashboard queries:
+
+| View | Interval | Columns Aggregated |
+|---|---|---|
+| `monitoring_results_1m` | 1 minute | `total_probes`, `successful_probes`, `failed_probes`, `p50_latency`, `p95_latency`, `p99_latency`, `avg_latency` |
+| `monitoring_results_5m` | 5 minutes | Same columns |
+| `monitoring_results_1h` | 1 hour | Same columns |
+
+### Compression & Retention Policies
+
+| Policy | Default | Environment Variable |
+|---|---|---|
+| Compress chunks older than | 7 days | `TIMESCALE_COMPRESSION_AGE` |
+| Drop chunks older than | 30 days | `TIMESCALE_RETENTION_AGE` |
+
+### Alembic Migrations
+
+```bash
+# Apply all migrations (creates tables, hypertable, continuous aggregates)
+alembic upgrade head
+
+# Roll back all migrations
+alembic downgrade base
+
+# Generate a new migration from model changes
+alembic revision --autogenerate -m "describe your change"
+```
+
+> **Note:** The migration is dialect-aware. On SQLite it creates a standard integer PK table; on PostgreSQL it creates a composite `(id, timestamp)` PK required for hypertable partitioning.
+
+### Async Repository Usage
+
+```python
+from datetime import datetime, timedelta, timezone
+from database import AsyncMonitoringRepository
+
+repo = AsyncMonitoringRepository()
+
+# Save a probe result (dict or ProbeResult) with timestamp idempotency
+result = await repo.save_monitoring_result(website_id=1, result=probe_result)
+
+# Historical percentile query (P50 / P95 / P99)
+end_time = datetime.now(timezone.utc)
+start_time = end_time - timedelta(hours=24)
+stats = await repo.get_website_statistics(
+    website_id=1, start_time=start_time, end_time=end_time
+)
+# stats["p50_latency_ms"], stats["p95_latency_ms"], stats["p99_latency_ms"]
+
+# Time-range slice
+rows = await repo.get_results_by_time_range(
+    website_id=1, start_time=start_time, end_time=end_time
+)
+```
+
+### Production Startup with TimescaleDB
+
+```bash
+# 1. Start the full stack (API + TimescaleDB + Grafana)
+docker compose up -d
+
+# 2. Wait for TimescaleDB to be healthy
+docker compose ps
+
+# 3. Apply migrations against real PostgreSQL
+$env:DATABASE_URL="postgresql://aiops_user:aiops_password@localhost:5432/aiops_monitoring"
+alembic upgrade head
+
+# 4. Verify hypertable was created
+docker compose exec timescaledb psql -U aiops_user -d aiops_monitoring \
+  -c "SELECT hypertable_name FROM timescaledb_information.hypertables;"
+
+# 5. Start the API
+python main.py --serve
+```
+
+---
+
+## 6. Getting Started
 
 ### Local Setup (Virtual Environment)
 
@@ -224,7 +339,7 @@ docker compose up -d --build
 
 ---
 
-## 6. REST API Reference
+## 7. REST API Reference
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -273,7 +388,7 @@ curl -X POST "http://127.0.0.1:8000/api/v1/websites" \
 
 ---
 
-## 7. Running the Test Suite
+## 8. Running the Test Suite
 
 Execute the test suite with coverage and verbose reporting:
 
@@ -281,16 +396,18 @@ Execute the test suite with coverage and verbose reporting:
 pytest -v
 ```
 
-The test suite validates:
+The test suite validates (172 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19):
 - Project directories and required dependencies (`test_setup.py`)
 - Anti-SSRF boundary enforcement and URL normalization (`test_security.py`)
 - Real-time HTTP/DNS/SSL probe behavior and error classification (`test_monitoring_engine.py`)
 - SQLite persistence, hypertable queries, and uptime aggregations (`test_database.py`)
 - FastAPI endpoints, error handling, and status codes (`test_api.py`)
 - Scheduler due-time interval evaluation and dispatching (`test_scheduler.py`)
+- Async repository CRUD, percentile statistics, and time-range queries (`test_async_repository.py`)
+- TimescaleDB connection validation, DDL generation, and graceful skip on SQLite (`test_timescaledb.py`)
 
 ---
 
-## 8. License
+## 9. License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

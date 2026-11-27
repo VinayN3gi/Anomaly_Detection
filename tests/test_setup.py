@@ -69,6 +69,9 @@ class TestDependencyImports:
             "statsmodels",
             "ruptures",
             "mlflow",
+            "asyncpg",
+            "aiosqlite",
+            "alembic",
         ],
     )
     def test_module_importable(self, module_name: str) -> None:

@@ -155,8 +155,13 @@ class MonitoringScheduler:
                 save_check_result(website_id, result, db_path=self.db_path)
                 try:
                     self.repository.save_probe_result(website_id, result)
-                except Exception:
-                    pass
+                except Exception as db_exc:
+                    logger.error(
+                        "Database persistence note for probe %d (%s): %s",
+                        website_id,
+                        url,
+                        db_exc,
+                    )
                 return result
             except Exception as exc:
                 logger.exception(
@@ -187,8 +192,13 @@ class MonitoringScheduler:
                 save_check_result(website_id, failed_res, db_path=self.db_path)
                 try:
                     self.repository.save_probe_result(website_id, failed_res)
-                except Exception:
-                    pass
+                except Exception as db_exc:
+                    logger.error(
+                        "Database persistence note for failed probe %d (%s): %s",
+                        website_id,
+                        url,
+                        db_exc,
+                    )
                 return failed_res
             finally:
                 self._active_probes.discard(website_id)
