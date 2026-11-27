@@ -10,9 +10,7 @@ from feature_engineering.aggregation import (
     aggregate_time_windows,
     floor_timestamp_to_window,
 )
-from feature_engineering.feature_config import FeatureConfig
 from feature_engineering.preprocessing import CleanedProbe
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -167,7 +165,13 @@ def test_http_5xx_count():
 def test_timeout_count():
     base = datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
     probes = [
-        _make_probe(ts=base, is_success=False, is_timeout=True, is_failed_probe=True, total_time_ms=None),
+        _make_probe(
+            ts=base,
+            is_success=False,
+            is_timeout=True,
+            is_failed_probe=True,
+            total_time_ms=None,
+        ),
         _make_probe(ts=base, is_success=True),
     ]
     windows = aggregate_time_windows(probes, window_duration=60)
@@ -215,7 +219,9 @@ def test_closed_before_excludes_current_window():
     # Probe in the still-open window
     closed_before = datetime(2026, 1, 1, 0, 1, 0, tzinfo=timezone.utc)
     probes = [_make_probe(ts=base)]
-    windows = aggregate_time_windows(probes, window_duration=60, closed_before=closed_before)
+    windows = aggregate_time_windows(
+        probes, window_duration=60, closed_before=closed_before
+    )
     # Window start = 00:00:00, end = 00:01:00 which equals closed_before — boundary
     # Accept either: 0 windows (strictly before) or 1 window (closed_before = window_end)
     # The important thing is it doesn't crash

@@ -7,14 +7,14 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from feature_engineering.feature_config import FeatureConfig
-from feature_engineering.rolling_features import compute_rolling_and_degradation_features
+from feature_engineering.rolling_features import (
+    compute_rolling_and_degradation_features,
+)
 from feature_engineering.statistical_features import (
     compute_causal_ewma_series,
     compute_statistical_features,
 )
 from feature_engineering.transformation import apply_transformations, safe_log1p
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -71,15 +71,19 @@ def _window(
     }
 
 
-def _make_series(latencies: list[float | None], base_ts: datetime | None = None) -> list[dict]:
+def _make_series(
+    latencies: list[float | None], base_ts: datetime | None = None
+) -> list[dict]:
     base = base_ts or datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
     wins = []
     for i, v in enumerate(latencies):
-        wins.append(_window(
-            start=base + timedelta(minutes=i),
-            mean_total=v,
-            mean_ttfb=v,
-        ))
+        wins.append(
+            _window(
+                start=base + timedelta(minutes=i),
+                mean_total=v,
+                mean_ttfb=v,
+            )
+        )
     return wins
 
 
@@ -183,9 +187,15 @@ def test_apply_transformations_adds_log_columns():
     ]
     result = apply_transformations(wins)
     assert result[0]["log_mean_ttfb_ms"] == pytest.approx(math.log1p(50.0), rel=1e-5)
-    assert result[0]["log_mean_total_time_ms"] == pytest.approx(math.log1p(100.0), rel=1e-5)
-    assert result[0]["log_p95_total_time_ms"] == pytest.approx(math.log1p(150.0), rel=1e-5)
-    assert result[0]["log_max_total_time_ms"] == pytest.approx(math.log1p(200.0), rel=1e-5)
+    assert result[0]["log_mean_total_time_ms"] == pytest.approx(
+        math.log1p(100.0), rel=1e-5
+    )
+    assert result[0]["log_p95_total_time_ms"] == pytest.approx(
+        math.log1p(150.0), rel=1e-5
+    )
+    assert result[0]["log_max_total_time_ms"] == pytest.approx(
+        math.log1p(200.0), rel=1e-5
+    )
 
 
 def test_apply_transformations_none_latency_stays_none():
@@ -263,9 +273,14 @@ def test_rolling_no_division_by_zero_std():
 def test_consecutive_failed_probes_tracking():
     """Consecutive failed probe counter increments correctly."""
     wins = [
-        _window(start=datetime(2026, 1, 1, 0, i, tzinfo=timezone.utc),
-                failure_rate=1.0, failed_probe_count=1, successful_probe_count=0,
-                mean_total=None, mean_ttfb=None)
+        _window(
+            start=datetime(2026, 1, 1, 0, i, tzinfo=timezone.utc),
+            failure_rate=1.0,
+            failed_probe_count=1,
+            successful_probe_count=0,
+            mean_total=None,
+            mean_ttfb=None,
+        )
         for i in range(3)
     ]
     result = compute_rolling_and_degradation_features(wins)

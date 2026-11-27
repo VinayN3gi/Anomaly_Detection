@@ -91,14 +91,17 @@ def validate_feature_records(records: list[dict[str, Any]]) -> ValidationResult:
         win_start = rec.get("window_start")
         win_end = rec.get("window_end")
         if win_start is None or win_end is None or win_end <= win_start:
-            errors.append(f"Record {idx}: invalid window bounds {win_start}..{win_end}.")
+            errors.append(
+                f"Record {idx}: invalid window bounds {win_start}..{win_end}."
+            )
 
         probe_count = rec.get("probe_count", 0)
         succ = rec.get("successful_probe_count", 0)
         fail = rec.get("failed_probe_count", 0)
         if succ + fail != probe_count:
             errors.append(
-                f"Record {idx}: successful ({succ}) + failed ({fail}) != probe_count ({probe_count})."
+                f"Record {idx}: successful ({succ}) + failed ({fail}) != "
+                f"probe_count ({probe_count})."
             )
 
         for rate_key in ("success_rate", "failure_rate", "http_error_rate"):
@@ -123,7 +126,8 @@ def validate_feature_records(records: list[dict[str, Any]]) -> ValidationResult:
         if all(v is not None for v in (min_v, p50, p95, p99, max_v)):
             if not (min_v <= p50 <= p95 <= p99 <= max_v + 1e-6):
                 errors.append(
-                    f"Record {idx}: quantile ordering violated ({min_v}, {p50}, {p95}, {p99}, {max_v})."
+                    f"Record {idx}: quantile ordering violated "
+                    f"({min_v}, {p50}, {p95}, {p99}, {max_v})."
                 )
 
     return ValidationResult(
@@ -133,7 +137,9 @@ def validate_feature_records(records: list[dict[str, Any]]) -> ValidationResult:
     )
 
 
-def extract_ml_feature_vector(record: dict[str, Any] | Any) -> dict[str, float | int | None]:
+def extract_ml_feature_vector(
+    record: dict[str, Any] | Any,
+) -> dict[str, float | int | None]:
     """Extract strictly permitted ML input features excluding IDs, timestamps, and labels."""
     data = record.to_dict() if hasattr(record, "to_dict") else dict(record)
     return {col: data.get(col) for col in ML_INPUT_FEATURE_COLUMNS}

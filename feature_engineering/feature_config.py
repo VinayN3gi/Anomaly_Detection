@@ -25,9 +25,13 @@ class FeatureConfig:
         if not self.feature_version.strip():
             raise ValueError("feature_version must be a non-empty string.")
         if not self.window_durations or any(w <= 0 for w in self.window_durations):
-            raise ValueError("window_durations must contain positive integers (seconds).")
+            raise ValueError(
+                "window_durations must contain positive integers (seconds)."
+            )
         if not self.rolling_horizons or any(h <= 0 for h in self.rolling_horizons):
-            raise ValueError("rolling_horizons must contain positive integers (seconds).")
+            raise ValueError(
+                "rolling_horizons must contain positive integers (seconds)."
+            )
         if not (0.0 < self.ewma_alpha <= 1.0):
             raise ValueError("ewma_alpha must be in (0.0, 1.0].")
         if self.max_plausible_latency_ms <= 0:

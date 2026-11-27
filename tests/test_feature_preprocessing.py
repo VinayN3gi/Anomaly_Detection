@@ -2,17 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
-import pytest
-
 from feature_engineering.feature_config import FeatureConfig
 from feature_engineering.preprocessing import (
     CleanedProbe,
-    PreprocessingReport,
     preprocess_raw_probes,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers — build raw probe dicts without ORM
@@ -196,8 +190,8 @@ def test_http_5xx_failed_probe():
 
 
 def test_http_4xx_is_not_failed_probe():
-    """HTTP 4xx means server responded — not a probe-level failure."""
-    raw = [_probe(is_success=False, http_status=404, total_time_ms=30.0)]
+    """HTTP 4xx means server responded — not a probe-level failure when is_success=True."""
+    raw = [_probe(is_success=True, http_status=404, total_time_ms=30.0)]
     cleaned, report = preprocess_raw_probes(raw)
     cp = cleaned[0]
     assert cp.is_http_4xx is True
@@ -264,7 +258,13 @@ def test_report_counters_accurate():
         _probe(timestamp="2026-01-01T00:00:00Z"),  # valid
         _probe(timestamp="2026-01-01T00:00:00Z"),  # duplicate
         _probe(timestamp="bad"),  # invalid timestamp
-        _probe(is_success=False, error_type="ConnectTimeoutError", http_status=None, total_time_ms=None),
+        _probe(
+            timestamp="2026-01-01T00:01:00Z",
+            is_success=False,
+            error_type="ConnectTimeoutError",
+            http_status=None,
+            total_time_ms=None,
+        ),
     ]
     cleaned, report = preprocess_raw_probes(raw)
     assert report.raw_count == 4

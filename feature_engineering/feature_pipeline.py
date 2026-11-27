@@ -20,7 +20,9 @@ from feature_engineering.feature_validation import (
     validate_feature_records,
 )
 from feature_engineering.preprocessing import PreprocessingReport, preprocess_raw_probes
-from feature_engineering.rolling_features import compute_rolling_and_degradation_features
+from feature_engineering.rolling_features import (
+    compute_rolling_and_degradation_features,
+)
 from feature_engineering.statistical_features import compute_statistical_features
 from feature_engineering.transformation import apply_transformations
 

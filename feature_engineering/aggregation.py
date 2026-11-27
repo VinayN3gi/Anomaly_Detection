@@ -32,7 +32,9 @@ def _safe_mean(values: list[float]) -> float | None:
 
 def _safe_percentile_stats(
     values: list[float],
-) -> tuple[float | None, float | None, float | None, float | None, float | None, float | None]:
+) -> tuple[
+    float | None, float | None, float | None, float | None, float | None, float | None
+]:
     """Return (p50, p95, p99, min, max, sample_std) over valid observations."""
     if not values:
         return None, None, None, None, None, None
@@ -83,13 +85,15 @@ def aggregate_time_windows(
         buckets[(probe.website_id, win_start)].append(probe)
 
     aggregated: list[dict[str, Any]] = []
-    for (website_id, win_start) in sorted(buckets.keys(), key=lambda k: (k[0], k[1])):
+    for website_id, win_start in sorted(buckets.keys(), key=lambda k: (k[0], k[1])):
         probes = sorted(buckets[(website_id, win_start)], key=lambda p: p.timestamp)
         win_end = win_start + timedelta(seconds=window_duration)
 
         dns_vals = [p.dns_lookup_ms for p in probes if p.dns_lookup_ms is not None]
         tcp_vals = [p.tcp_connect_ms for p in probes if p.tcp_connect_ms is not None]
-        tls_vals = [p.tls_handshake_ms for p in probes if p.tls_handshake_ms is not None]
+        tls_vals = [
+            p.tls_handshake_ms for p in probes if p.tls_handshake_ms is not None
+        ]
         ttfb_vals = [p.ttfb_ms for p in probes if p.ttfb_ms is not None]
         download_vals = [p.download_ms for p in probes if p.download_ms is not None]
         total_vals = [p.total_time_ms for p in probes if p.total_time_ms is not None]

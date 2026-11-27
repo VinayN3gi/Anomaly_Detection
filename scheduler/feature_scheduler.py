@@ -73,7 +73,9 @@ class FeatureProcessingScheduler:
     async def run_processing_cycle(self) -> dict[str, Any]:
         """Process closed incremental feature windows with overlap guard and retries."""
         if self._job_lock.locked():
-            logger.debug("Skipping feature processing cycle: previous run still active.")
+            logger.debug(
+                "Skipping feature processing cycle: previous run still active."
+            )
             return {"status": "skipped", "reason": "overlap_guard"}
 
         async with self._job_lock:

@@ -509,7 +509,40 @@ curl -H "X-Chaos-Token: aiops-chaos-dev-token" \
 
 ---
 
-## 9. Running the Test Suite
+## 9. Phase 5: Metrics Processing & Feature Engineering
+
+Phase 5 adds a deterministic, strictly causal feature-engineering pipeline (`feature_engineering/`) that transforms raw `monitoring_results` telemetry into ML-ready numerical feature vectors stored in `website_features`:
+
+### Pipeline Stages
+1. **Preprocessing (`preprocessing.py`)**: Validates UTC timestamps and HTTP status codes, deduplicates `(website_id, timestamp)` records, drops invalid/negative timings while **preserving NULLs** (never zero-filling missing optional metrics), and classifies failed probes (timeouts, connection failures, DNS failures, HTTP 5xx).
+2. **Time-Window Aggregation (`aggregation.py`)**: Aggregates cleaned probes into epoch-aligned UTC windows (default: `60s`, `300s`, `900s`), computing latency means, `P50`/`P95`/`P99`/`min`/`max`/`std`, availability rates, HTTP 4xx/5xx counts, timeout/connection failures, SSL expiry summaries, and DNS failures.
+3. **Causal Rolling & Degradation Features (`rolling_features.py`)**: Computes multi-horizon rolling statistics (`300s`, `900s`, `3600s`) using only current and past observations (`t <= t_i`), plus prior-baseline Z-scores (`t < t_i`), percentage changes, consecutive latency increases, consecutive failed probes, and failure-rate trends.
+4. **Statistical & Log Transformations (`statistical_features.py`, `transformation.py`)**: Computes causal EWMA (`ewma_ttfb_ms`, `ewma_total_time_ms`, `ewma_failure_rate`) and `log1p`-transformed latency features (`log_mean_ttfb_ms`, `log_mean_total_time_ms`, `log_p95_total_time_ms`, `log_max_total_time_ms`).
+5. **Ground-Truth Label Isolation (`feature_pipeline.py`, `feature_validation.py`)**: Aligns Phase 4 executed chaos events (`actual_start_time`..`actual_end_time`) onto `ground_truth_labels`, `primary_ground_truth_label`, and `is_anomalous` **strictly as metadata**. `ML_INPUT_FEATURE_COLUMNS` (47 features) enforces that IDs, timestamps, and ground-truth labels never enter ML inputs.
+6. **Idempotent Persistence (`database/feature_repository.py`)**: Upserts into `website_features` keyed by `(website_id, window_start, window_duration, feature_version)`.
+
+### Feature Engineering API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `GET` | `/api/features/statistics` | Aggregate counts, label distribution, and latest window timestamp |
+| `GET` | `/api/features/latest` | Latest engineered feature records across all websites |
+| `GET` | `/api/features/website/{website_id}` | Latest feature windows for a specific website |
+| `GET` | `/api/features/website/{website_id}/history` | Paginated historical feature windows by date range and duration |
+| `POST` | `/api/features/process` | Trigger feature pipeline processing (requires `X-Chaos-Token` or `Authorization: Bearer`) |
+
+### Triggering Feature Processing
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/features/process" \
+     -H "Content-Type: application/json" \
+     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -d '{"window_durations": [60, 300, 900], "reprocess": false}'
+```
+
+---
+
+## 10. Running the Test Suite
 
 Execute the test suite with coverage and verbose reporting:
 
@@ -517,7 +550,7 @@ Execute the test suite with coverage and verbose reporting:
 pytest -v
 ```
 
-The test suite validates (193 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21):
+The test suite validates (269 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21, Phase 5: 76):
 - Project directories and required dependencies (`test_setup.py`)
 - Anti-SSRF boundary enforcement and URL normalization (`test_security.py`)
 - Real-time HTTP/DNS/SSL probe behavior and error classification (`test_monitoring_engine.py`)
@@ -529,9 +562,14 @@ The test suite validates (193 tests total — Phase 1: 88, Phase 2: 65, Phase 3:
 - Controlled chaos test website fault injection, SSL cert swap, and reset (`test_chaos_target.py`)
 - ChaosEngine execution, fault scheduler, crash recovery, and ground-truth labels (`test_chaos_engine_and_labels.py`)
 - Authenticated `/api/chaos/*` endpoints and target allowlist enforcement (`test_chaos_api.py`)
+- Phase 5 raw telemetry preprocessing, NULL preservation, and deduplication (`test_feature_preprocessing.py`)
+- Time-window aggregation, percentiles, rates, and epoch bucketing (`test_feature_aggregation.py`)
+- Causal rolling statistics, Z-scores, EWMA, and log1p transforms (`test_feature_rolling.py`)
+- End-to-end feature pipeline, ground-truth label isolation, and idempotent upsert (`test_feature_pipeline.py`)
+- Feature engineering `/api/features/*` API endpoints and authentication (`test_feature_api.py`)
 
 ---
 
-## 10. License
+## 11. License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

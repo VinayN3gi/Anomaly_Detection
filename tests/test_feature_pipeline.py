@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-import pytest_asyncio
 
 from database.db import init_db
 from database.feature_repository import FeatureRepository
 from feature_engineering.feature_config import FeatureConfig
 from feature_engineering.feature_pipeline import (
-    FeaturePipeline,
     align_ground_truth_labels,
     generate_feature_windows,
 )
@@ -24,7 +21,6 @@ from feature_engineering.feature_validation import (
     validate_feature_records,
 )
 from feature_engineering.preprocessing import CleanedProbe
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -248,9 +244,9 @@ def test_align_labels_no_events():
 def test_ml_input_feature_columns_no_forbidden():
     """None of the FORBIDDEN_ML_COLUMNS must appear in ML_INPUT_FEATURE_COLUMNS."""
     for col in ML_INPUT_FEATURE_COLUMNS:
-        assert col not in FORBIDDEN_ML_COLUMNS, (
-            f"Column '{col}' appears in both ML_INPUT_FEATURE_COLUMNS and FORBIDDEN_ML_COLUMNS"
-        )
+        assert (
+            col not in FORBIDDEN_ML_COLUMNS
+        ), f"Column '{col}' appears in both ML_INPUT_FEATURE_COLUMNS and FORBIDDEN_ML_COLUMNS"
 
 
 def test_ml_feature_vector_excludes_metadata():
@@ -270,7 +266,9 @@ def test_ml_feature_vector_excludes_metadata():
     }
     vector = extract_ml_feature_vector(record)
     for forbidden in FORBIDDEN_ML_COLUMNS:
-        assert forbidden not in vector, f"Forbidden column '{forbidden}' found in ML feature vector"
+        assert (
+            forbidden not in vector
+        ), f"Forbidden column '{forbidden}' found in ML feature vector"
     assert "probe_count" in vector
 
 
@@ -320,7 +318,9 @@ def test_validation_catches_invalid_window_bounds():
     records = [
         {
             "window_start": datetime(2026, 1, 1, 0, 1, tzinfo=timezone.utc),
-            "window_end": datetime(2026, 1, 1, 0, 0, tzinfo=timezone.utc),  # end < start
+            "window_end": datetime(
+                2026, 1, 1, 0, 0, tzinfo=timezone.utc
+            ),  # end < start
             "probe_count": 1,
             "successful_probe_count": 1,
             "failed_probe_count": 0,
@@ -377,8 +377,10 @@ async def test_feature_repo_upsert_idempotent(feature_repo: FeatureRepository):
     async with feature_repo.engine.begin() as conn:
         await conn.execute(
             text(
-                "INSERT OR IGNORE INTO websites (id, name, url, is_active, check_interval) "
-                "VALUES (1, 'Test', 'http://test.local', 1, 60)"
+                "INSERT OR IGNORE INTO websites "
+                "(id, name, url, is_active, check_interval, created_at, updated_at) "
+                "VALUES (1, 'Test', 'http://test.local', 1, 60, "
+                "'2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
             )
         )
 

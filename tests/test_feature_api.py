@@ -14,7 +14,6 @@ from api.feature_router import set_feature_repository
 from database.db import init_db
 from database.feature_repository import FeatureRepository
 
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -102,7 +101,6 @@ def test_get_website_features_missing_website(feature_api_client):
 def test_get_website_features_valid(feature_api_client):
     """200 for an existing website (even with no features yet)."""
     client, repo = feature_api_client
-    # Insert a website directly
     import asyncio
     from sqlalchemy import text
 
@@ -111,12 +109,14 @@ def test_get_website_features_valid(feature_api_client):
         async with repo.engine.begin() as conn:
             await conn.execute(
                 text(
-                    "INSERT OR IGNORE INTO websites (id, name, url, is_active, check_interval) "
-                    "VALUES (1, 'Test', 'http://test.local', 1, 60)"
+                    "INSERT OR IGNORE INTO websites "
+                    "(id, name, url, is_active, check_interval, created_at, updated_at) "
+                    "VALUES (1, 'Test', 'http://test.local', 1, 60, "
+                    "'2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
                 )
             )
 
-    asyncio.get_event_loop().run_until_complete(_insert())
+    asyncio.run(_insert())
 
     resp = client.get("/api/features/website/1")
     assert resp.status_code == 200

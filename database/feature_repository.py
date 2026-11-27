@@ -150,7 +150,7 @@ class FeatureRepository:
         end_time: datetime | None = None,
         batch_size: int = 2000,
     ) -> list[MonitoringResult]:
-        """Load raw MonitoringResult rows in bounded chronological batches without full-history scan."""
+        """Load raw MonitoringResult rows in bounded chronological batches."""
         rows: list[MonitoringResult] = []
         offset = 0
         async with get_async_session(self.session_factory) as session:
@@ -229,9 +229,7 @@ class FeatureRepository:
     ) -> int:
         """Delete previously computed feature records for clean historical reprocessing."""
         async with get_async_session(self.session_factory) as session:
-            stmt = delete(WebsiteFeature).where(
-                WebsiteFeature.website_id == website_id
-            )
+            stmt = delete(WebsiteFeature).where(WebsiteFeature.website_id == website_id)
             if start_time is not None:
                 stmt = stmt.where(
                     WebsiteFeature.window_start >= _ensure_utc(start_time)
@@ -322,9 +320,7 @@ class FeatureRepository:
         """Retrieve latest feature windows for a specific website."""
         await self.get_website_or_raise(website_id)
         async with get_async_session(self.session_factory) as session:
-            stmt = select(WebsiteFeature).where(
-                WebsiteFeature.website_id == website_id
-            )
+            stmt = select(WebsiteFeature).where(WebsiteFeature.website_id == website_id)
             if window_duration is not None:
                 stmt = stmt.where(WebsiteFeature.window_duration == window_duration)
             stmt = stmt.order_by(desc(WebsiteFeature.window_start)).limit(limit)
@@ -342,9 +338,7 @@ class FeatureRepository:
         """Retrieve paginated historical feature records for a website and date range."""
         await self.get_website_or_raise(website_id)
         async with get_async_session(self.session_factory) as session:
-            stmt = select(WebsiteFeature).where(
-                WebsiteFeature.website_id == website_id
-            )
+            stmt = select(WebsiteFeature).where(WebsiteFeature.website_id == website_id)
             if window_duration is not None:
                 stmt = stmt.where(WebsiteFeature.window_duration == window_duration)
             if start_time is not None:

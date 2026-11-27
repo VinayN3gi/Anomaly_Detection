@@ -13,7 +13,6 @@ from typing import Any, Iterable
 
 from feature_engineering.feature_config import FeatureConfig
 
-
 TIMEOUT_ERROR_TYPES = frozenset(
     {
         "ConnectTimeoutError",

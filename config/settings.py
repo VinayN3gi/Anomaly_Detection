@@ -145,9 +145,7 @@ FEATURE_MAX_PLAUSIBLE_LATENCY_MS: float = float(
 FEATURE_SCHEDULER_ENABLED: bool = os.getenv(
     "FEATURE_SCHEDULER_ENABLED", "false"
 ).lower() in ("1", "true", "yes")
-FEATURE_PROCESSING_INTERVAL: int = int(
-    os.getenv("FEATURE_PROCESSING_INTERVAL", "60")
-)
+FEATURE_PROCESSING_INTERVAL: int = int(os.getenv("FEATURE_PROCESSING_INTERVAL", "60"))
 
 # API Server defaults
 API_HOST: str = os.getenv("API_HOST", "127.0.0.1")
