@@ -596,7 +596,7 @@ curl -X POST "http://127.0.0.1:8000/api/anomalies/detect" \
 | `GET` | `/api/anomalies/website/{website_id}` | Paginated anomaly detections for a specific website |
 | `POST` | `/api/models/isolation-forest/train` | Train and register a new versioned Isolation Forest model (authenticated) |
 | `GET` | `/api/models` | List registered anomaly detection models and metadata |
-| `GET` | `/api/models/status` | Active model readiness status per website and pooled fallback |
+| `GET` | `/api/models/{model_id}/status` | Active model readiness and artifact availability for a trained model |
 
 ---
 

@@ -90,6 +90,22 @@ class AnomalyDetectionEngine:
         agreement_count = len(flagged_families)
 
         if strat == "individual":
+            if not active_results:
+                return DetectorResult(
+                    detection_method="combined_individual",
+                    is_anomaly=False,
+                    severity="NONE",
+                    anomaly_score=None,
+                    detected_metrics=[],
+                    explanation="No active detector returned a valid evaluation.",
+                    model_version="unavailable",
+                    status="UNAVAILABLE",
+                    detector_metadata={
+                        "strategy": strat,
+                        "agreement_count": 0,
+                        "total_active_detectors": 0,
+                    },
+                )
             ml_res = next(
                 (r for r in active_results if r.detection_method == "isolation_forest"),
                 None,

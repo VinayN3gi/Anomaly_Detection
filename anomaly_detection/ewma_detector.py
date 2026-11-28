@@ -53,7 +53,9 @@ class EWMADetector:
         curr_total = safe_float(curr.get("mean_total_time_ms"))
         base_total = (
             safe_float(prev_row.get("ewma_total_time_ms")) if prev_row else None
-        ) or safe_float(curr.get("ewma_total_time_ms"))
+        )
+        if base_total is None:
+            base_total = safe_float(curr.get("ewma_total_time_ms"))
 
         if curr_total is not None and base_total is not None and base_total > 0.0:
             ratio = curr_total / base_total
@@ -77,9 +79,9 @@ class EWMADetector:
 
         # 2. TTFB vs EWMA baseline
         curr_ttfb = safe_float(curr.get("mean_ttfb_ms"))
-        base_ttfb = (
-            safe_float(prev_row.get("ewma_ttfb_ms")) if prev_row else None
-        ) or safe_float(curr.get("ewma_ttfb_ms"))
+        base_ttfb = safe_float(prev_row.get("ewma_ttfb_ms")) if prev_row else None
+        if base_ttfb is None:
+            base_ttfb = safe_float(curr.get("ewma_ttfb_ms"))
 
         if curr_ttfb is not None and base_ttfb is not None and base_ttfb > 0.0:
             ratio = curr_ttfb / base_ttfb

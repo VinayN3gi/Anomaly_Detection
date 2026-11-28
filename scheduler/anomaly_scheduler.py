@@ -88,7 +88,10 @@ class AnomalyDetectionScheduler:
             records_saved = 0
             failures = 0
 
-            method_key = f"ensemble_{self.engine.config.combination_strategy}"
+            strat = self.engine.config.combination_strategy.lower()
+            method_key = (
+                "combined_individual" if strat == "individual" else f"ensemble_{strat}"
+            )
             for site in sites:
                 last_start = (
                     await self.engine.repository.get_latest_detected_window_start(

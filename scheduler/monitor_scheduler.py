@@ -127,6 +127,8 @@ class MonitoringScheduler:
             if recent and recent[0].get("timestamp"):
                 try:
                     last_time = datetime.fromisoformat(recent[0]["timestamp"])
+                    if last_time.tzinfo is None:
+                        last_time = last_time.replace(tzinfo=timezone.utc)
                     if (now_utc - last_time).total_seconds() < interval_sec:
                         is_due = False
                 except (ValueError, TypeError):
