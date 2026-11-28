@@ -18,6 +18,7 @@ from database.db import (
     init_db,
     save_check_result,
 )
+from anomaly_detection.anomaly_repository import AnomalyRepository
 from database.chaos_repository import (
     ChaosEventNotFoundError,
     ChaosRepository,
@@ -26,6 +27,8 @@ from database.chaos_repository import (
 )
 from database.feature_repository import FeatureRepository
 from database.models import (
+    AnomalyDetection,
+    AnomalyModelMetadata,
     Base,
     ChaosEvent,
     ChaosExperiment,
@@ -54,10 +57,13 @@ __all__ = [
     "ChaosExperiment",
     "ChaosEvent",
     "WebsiteFeature",
+    "AnomalyDetection",
+    "AnomalyModelMetadata",
     "MonitoringRepository",
     "AsyncMonitoringRepository",
     "ChaosRepository",
     "FeatureRepository",
+    "AnomalyRepository",
     "WebsiteNotFoundError",
     "WebsiteAlreadyExistsError",
     "ExperimentNotFoundError",

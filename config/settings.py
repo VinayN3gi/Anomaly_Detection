@@ -147,6 +147,38 @@ FEATURE_SCHEDULER_ENABLED: bool = os.getenv(
 ).lower() in ("1", "true", "yes")
 FEATURE_PROCESSING_INTERVAL: int = int(os.getenv("FEATURE_PROCESSING_INTERVAL", "60"))
 
+# Machine Learning & Anomaly Detection Settings (Phase 6)
+ANOMALY_MODEL_DIR: Path = Path(
+    os.getenv("ANOMALY_MODEL_DIR", str(MODELS_DIR / "artifacts"))
+)
+ANOMALY_DETECTION_SCHEDULER_ENABLED: bool = os.getenv(
+    "ANOMALY_DETECTION_SCHEDULER_ENABLED", "false"
+).lower() in ("1", "true", "yes")
+ANOMALY_DETECTION_INTERVAL: int = int(
+    os.getenv("ANOMALY_DETECTION_INTERVAL", "60")
+)
+ANOMALY_ZSCORE_THRESHOLD: float = float(
+    os.getenv("ANOMALY_ZSCORE_THRESHOLD", "3.0")
+)
+ANOMALY_EWMA_LATENCY_RATIO_THRESHOLD: float = float(
+    os.getenv("ANOMALY_EWMA_LATENCY_RATIO_THRESHOLD", "1.75")
+)
+ANOMALY_EWMA_FAILURE_DELTA_THRESHOLD: float = float(
+    os.getenv("ANOMALY_EWMA_FAILURE_DELTA_THRESHOLD", "0.15")
+)
+ANOMALY_ISOLATION_CONTAMINATION: float = float(
+    os.getenv("ANOMALY_ISOLATION_CONTAMINATION", "0.05")
+)
+ANOMALY_ISOLATION_RANDOM_STATE: int = int(
+    os.getenv("ANOMALY_ISOLATION_RANDOM_STATE", "42")
+)
+ANOMALY_COMBINATION_STRATEGY: str = os.getenv(
+    "ANOMALY_COMBINATION_STRATEGY", "n_of_m"
+)
+ANOMALY_CONFIRMATION_MIN_DETECTORS: int = int(
+    os.getenv("ANOMALY_CONFIRMATION_MIN_DETECTORS", "2")
+)
+
 # API Server defaults
 API_HOST: str = os.getenv("API_HOST", "127.0.0.1")
 API_PORT: int = int(os.getenv("API_PORT", "8000"))
@@ -173,6 +205,7 @@ PROJECT_DIRECTORIES: tuple[Path, ...] = (
     ANOMALY_DETECTION_DIR,
     ALERTING_DIR,
     FEATURE_ENGINEERING_DIR,
+    ANOMALY_MODEL_DIR,
 )
 
 

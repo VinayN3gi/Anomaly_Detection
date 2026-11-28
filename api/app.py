@@ -15,8 +15,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 import config
+from api.anomaly_router import (
+    anomaly_router,
+    model_router,
+    set_anomaly_components,
+)
 from api.chaos_router import router as chaos_router, set_chaos_engine
 from api.feature_router import router as feature_router, set_feature_repository
+from anomaly_detection.anomaly_repository import AnomalyRepository
+from anomaly_detection.detection_engine import AnomalyDetectionEngine
+from anomaly_detection.model_manager import ModelManager
 from chaos.engine import ChaosEngine
 from chaos.scheduler import ChaosScheduler
 from config.logging_config import get_logger, setup_logging
@@ -31,6 +39,7 @@ from models.schemas import (
     WebsiteUpdate,
 )
 from monitoring.security import SecurityValidationError
+from scheduler.anomaly_scheduler import AnomalyDetectionScheduler
 from scheduler.feature_scheduler import FeatureProcessingScheduler
 from scheduler.monitor_scheduler import MonitoringScheduler
 from services.website_service import (
@@ -60,6 +69,18 @@ feature_scheduler = FeatureProcessingScheduler(
     apscheduler_instance=scheduler.scheduler,
 )
 
+# Phase 6: shared anomaly repository, model manager, detection engine, and scheduler
+_anomaly_repo = AnomalyRepository()
+_anomaly_model_manager = ModelManager(repository=_anomaly_repo)
+anomaly_engine = AnomalyDetectionEngine(
+    repository=_anomaly_repo, model_manager=_anomaly_model_manager
+)
+set_anomaly_components(_anomaly_repo, _anomaly_model_manager, anomaly_engine)
+anomaly_scheduler = AnomalyDetectionScheduler(
+    engine=anomaly_engine,
+    apscheduler_instance=scheduler.scheduler,
+)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -68,31 +89,43 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     init_db(db_path=service.db_path)
     config.ensure_directories_exist()
 
-    # Point chaos and feature repositories to isolated test DB if overridden on service
+    # Point chaos, feature, and anomaly repositories to isolated test DB if overridden
     if service.db_path is not None:
         chaos_engine.repository = ChaosRepository(db_url_or_path=service.db_path)
         active_feature_repo = FeatureRepository(db_url_or_path=service.db_path)
+        active_anomaly_repo = AnomalyRepository(db_url_or_path=service.db_path)
     else:
         chaos_engine.repository = ChaosRepository()
         active_feature_repo = FeatureRepository()
+        active_anomaly_repo = AnomalyRepository()
 
     set_feature_repository(active_feature_repo)
     feature_scheduler.pipeline.repository = active_feature_repo
+
+    active_model_mgr = ModelManager(repository=active_anomaly_repo)
+    anomaly_engine.repository = active_anomaly_repo
+    anomaly_engine.model_manager = active_model_mgr
+    set_anomaly_components(active_anomaly_repo, active_model_mgr, anomaly_engine)
 
     scheduler.start()
     if config.CHAOS_ENABLED:
         await chaos_scheduler.startup()
     if config.FEATURE_SCHEDULER_ENABLED:
         feature_scheduler.start()
+    if config.ANOMALY_DETECTION_SCHEDULER_ENABLED:
+        anomaly_scheduler.start()
     logger.info("Background monitoring and chaos schedulers started successfully.")
     yield
     logger.info("Shutting down background schedulers...")
     await chaos_scheduler.shutdown()
     await feature_scheduler.stop()
+    await anomaly_scheduler.stop()
     if chaos_engine.repository.engine is not None:
         await chaos_engine.repository.engine.dispose()
     if feature_scheduler.pipeline.repository.engine is not None:
         await feature_scheduler.pipeline.repository.engine.dispose()
+    if anomaly_engine.repository.engine is not None:
+        await anomaly_engine.repository.engine.dispose()
     await scheduler.stop()
     logger.info("Platform shutdown complete.")
 
@@ -121,6 +154,10 @@ app.include_router(chaos_router)
 
 # Register Feature Engineering Router (Phase 5)
 app.include_router(feature_router)
+
+# Register Anomaly Detection & ML Model Routers (Phase 6)
+app.include_router(anomaly_router)
+app.include_router(model_router)
 
 
 @app.middleware("http")

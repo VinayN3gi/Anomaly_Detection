@@ -204,6 +204,54 @@ CREATE TABLE IF NOT EXISTS website_features (
 
 CREATE INDEX IF NOT EXISTS idx_website_features_lookup
 ON website_features(website_id, window_duration, window_start);
+
+CREATE TABLE IF NOT EXISTS anomaly_detections (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    website_id INTEGER NOT NULL,
+    window_start TEXT NOT NULL,
+    window_end TEXT NOT NULL,
+    window_duration INTEGER NOT NULL DEFAULT 60,
+    is_anomaly INTEGER NOT NULL DEFAULT 0,
+    severity TEXT NOT NULL DEFAULT 'NONE',
+    detection_method TEXT NOT NULL,
+    anomaly_score REAL,
+    detected_metrics TEXT NOT NULL DEFAULT '[]',
+    explanation TEXT,
+    model_version TEXT NOT NULL DEFAULT 'rule-v1',
+    detector_metadata TEXT NOT NULL DEFAULT '{}',
+    detected_at TEXT NOT NULL,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE,
+    UNIQUE (website_id, window_start, window_duration, detection_method, model_version)
+);
+
+CREATE INDEX IF NOT EXISTS idx_anomaly_detections_lookup
+ON anomaly_detections(website_id, window_duration, window_start);
+
+CREATE INDEX IF NOT EXISTS idx_anomaly_detections_flag
+ON anomaly_detections(is_anomaly, severity, detected_at);
+
+CREATE TABLE IF NOT EXISTS anomaly_models (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model_id TEXT UNIQUE NOT NULL,
+    model_type TEXT NOT NULL DEFAULT 'isolation_forest',
+    model_version TEXT NOT NULL,
+    website_id INTEGER,
+    feature_version TEXT NOT NULL,
+    feature_columns TEXT NOT NULL DEFAULT '[]',
+    preprocessing_config TEXT NOT NULL DEFAULT '{}',
+    hyperparameters TEXT NOT NULL DEFAULT '{}',
+    training_sample_count INTEGER NOT NULL DEFAULT 0,
+    training_start_time TEXT,
+    training_end_time TEXT,
+    artifact_path TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'READY',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    trained_at TEXT NOT NULL,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_anomaly_models_active
+ON anomaly_models(model_type, website_id, is_active);
 """
 
 

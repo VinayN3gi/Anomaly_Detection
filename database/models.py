@@ -532,3 +532,141 @@ class WebsiteFeature(Base):
         from feature_engineering.feature_validation import extract_ml_feature_vector
 
         return extract_ml_feature_vector(self)
+
+
+class AnomalyDetection(Base):
+    """Persisted anomaly detection outcome per website, window, and detector (Phase 6)."""
+
+    __tablename__ = "anomaly_detections"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    website_id = Column(
+        Integer,
+        ForeignKey("websites.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    window_start = Column(UTCDateTime, nullable=False, index=True)
+    window_end = Column(UTCDateTime, nullable=False)
+    window_duration = Column(Integer, nullable=False, default=60)
+    is_anomaly = Column(Boolean, nullable=False, default=False)
+    severity = Column(String(16), nullable=False, default="NONE")
+    detection_method = Column(String(64), nullable=False, index=True)
+    anomaly_score = Column(Float, nullable=True)
+    detected_metrics = Column(JSON, nullable=False, default=list)
+    explanation = Column(Text, nullable=True)
+    model_version = Column(String(64), nullable=False, default="rule-v1")
+    detector_metadata = Column(JSON, nullable=False, default=dict)
+    detected_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    website = relationship("Website")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "website_id",
+            "window_start",
+            "window_duration",
+            "detection_method",
+            "model_version",
+            name="uq_anomaly_site_win_method_ver",
+        ),
+        Index(
+            "idx_anomaly_detections_lookup",
+            "website_id",
+            "window_duration",
+            "window_start",
+        ),
+        Index(
+            "idx_anomaly_detections_flag",
+            "is_anomaly",
+            "severity",
+            "detected_at",
+        ),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize AnomalyDetection into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "website_id": self.website_id,
+            "window_start": _format_dt(self.window_start),
+            "window_end": _format_dt(self.window_end),
+            "window_duration": self.window_duration,
+            "is_anomaly": bool(self.is_anomaly),
+            "severity": self.severity,
+            "detection_method": self.detection_method,
+            "anomaly_score": self.anomaly_score,
+            "detected_metrics": self.detected_metrics or [],
+            "explanation": self.explanation,
+            "model_version": self.model_version,
+            "detector_metadata": self.detector_metadata or {},
+            "detected_at": _format_dt(self.detected_at),
+        }
+
+
+class AnomalyModelMetadata(Base):
+    """Persisted metadata and artifact registry for trained ML anomaly models (Phase 6)."""
+
+    __tablename__ = "anomaly_models"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    model_id = Column(String(64), unique=True, nullable=False, index=True)
+    model_type = Column(String(64), nullable=False, default="isolation_forest")
+    model_version = Column(String(64), nullable=False)
+    website_id = Column(
+        Integer,
+        ForeignKey("websites.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    feature_version = Column(String(32), nullable=False)
+    feature_columns = Column(JSON, nullable=False, default=list)
+    preprocessing_config = Column(JSON, nullable=False, default=dict)
+    hyperparameters = Column(JSON, nullable=False, default=dict)
+    training_sample_count = Column(Integer, nullable=False, default=0)
+    training_start_time = Column(UTCDateTime, nullable=True)
+    training_end_time = Column(UTCDateTime, nullable=True)
+    artifact_path = Column(String(512), nullable=False)
+    status = Column(String(32), nullable=False, default="READY")
+    is_active = Column(Boolean, nullable=False, default=True)
+    trained_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    website = relationship("Website")
+
+    __table_args__ = (
+        Index(
+            "idx_anomaly_models_active",
+            "model_type",
+            "website_id",
+            "is_active",
+        ),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize AnomalyModelMetadata into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "model_id": self.model_id,
+            "model_type": self.model_type,
+            "model_version": self.model_version,
+            "website_id": self.website_id,
+            "feature_version": self.feature_version,
+            "feature_columns": self.feature_columns or [],
+            "preprocessing_config": self.preprocessing_config or {},
+            "hyperparameters": self.hyperparameters or {},
+            "training_sample_count": self.training_sample_count,
+            "training_start_time": _format_dt(self.training_start_time),
+            "training_end_time": _format_dt(self.training_end_time),
+            "artifact_path": self.artifact_path,
+            "status": self.status,
+            "is_active": bool(self.is_active),
+            "trained_at": _format_dt(self.trained_at),
+        }

@@ -1,6 +1,11 @@
-"""Scheduler package for automated recurring monitoring and feature processing."""
+"""Scheduler package for automated recurring monitoring, features, and anomalies."""
 
+from scheduler.anomaly_scheduler import AnomalyDetectionScheduler
 from scheduler.feature_scheduler import FeatureProcessingScheduler
 from scheduler.monitor_scheduler import MonitoringScheduler
 
-__all__ = ["MonitoringScheduler", "FeatureProcessingScheduler"]
+__all__ = [
+    "MonitoringScheduler",
+    "FeatureProcessingScheduler",
+    "AnomalyDetectionScheduler",
+]
