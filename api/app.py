@@ -68,11 +68,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     init_db(db_path=service.db_path)
     config.ensure_directories_exist()
 
-    # Point chaos repository to isolated test DB if overridden on service
+    # Point chaos and feature repositories to isolated test DB if overridden on service
     if service.db_path is not None:
         chaos_engine.repository = ChaosRepository(db_url_or_path=service.db_path)
+        active_feature_repo = FeatureRepository(db_url_or_path=service.db_path)
     else:
         chaos_engine.repository = ChaosRepository()
+        active_feature_repo = FeatureRepository()
+
+    set_feature_repository(active_feature_repo)
+    feature_scheduler.pipeline.repository = active_feature_repo
 
     scheduler.start()
     if config.CHAOS_ENABLED:
@@ -83,10 +88,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     yield
     logger.info("Shutting down background schedulers...")
     await chaos_scheduler.shutdown()
-    if config.FEATURE_SCHEDULER_ENABLED:
-        await feature_scheduler.stop()
+    await feature_scheduler.stop()
     if chaos_engine.repository.engine is not None:
         await chaos_engine.repository.engine.dispose()
+    if feature_scheduler.pipeline.repository.engine is not None:
+        await feature_scheduler.pipeline.repository.engine.dispose()
     await scheduler.stop()
     logger.info("Platform shutdown complete.")
 

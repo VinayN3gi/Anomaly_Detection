@@ -194,12 +194,11 @@ def test_process_with_explicit_window_durations(feature_api_client):
 
 
 def test_process_with_nonexistent_website_id(feature_api_client):
-    """Processing a website_id that doesn't exist should return 500 or error gracefully."""
+    """Processing a website_id that doesn't exist should return 404."""
     client, repo = feature_api_client
     resp = client.post(
         "/api/features/process",
         json={"website_id": 99999},
         headers={"X-Chaos-Token": "test-feature-api-token"},
     )
-    # May return 500 (website not found in pipeline) or 404
-    assert resp.status_code in (404, 500)
+    assert resp.status_code == 404

@@ -377,8 +377,14 @@ class TestChaosEngineAndLabeling:
         dispatched_2 = await scheduler.run_due_experiments()
         assert dispatched_2 == []
 
-        await asyncio.sleep(0.35)
-        done_exp = await chaos_repo.get_experiment(due_exp.id)
+        # Wait deterministically for background task to complete without timing flakiness
+        done_exp = None
+        for _ in range(40):
+            await asyncio.sleep(0.05)
+            done_exp = await chaos_repo.get_experiment(due_exp.id)
+            if done_exp.status == "COMPLETED":
+                break
+        assert done_exp is not None
         assert done_exp.status == "COMPLETED"
         await scheduler.shutdown()
 

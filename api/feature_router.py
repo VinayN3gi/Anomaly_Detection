@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
 import config
 from database.feature_repository import FeatureRepository
+from database.repository import WebsiteNotFoundError
 from feature_engineering.feature_pipeline import FeaturePipeline
 from models.feature_schemas import (
     FeatureProcessRequest,
@@ -250,6 +251,11 @@ async def trigger_feature_processing(
                 window_durations=window_durations,
                 reprocess=payload.reprocess,
             )
+        except WebsiteNotFoundError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=str(exc),
+            ) from exc
         except Exception as exc:
             logger.exception(
                 "Feature processing failed for website %d", payload.website_id
