@@ -77,9 +77,7 @@ class RollingZScoreDetector:
                 continue
 
             hist_vals = [
-                v
-                for v in (safe_float(p.get(metric)) for p in prior)
-                if v is not None
+                v for v in (safe_float(p.get(metric)) for p in prior) if v is not None
             ]
             if len(hist_vals) < cfg.zscore_min_history:
                 insufficient_metrics.append(metric)
@@ -132,9 +130,7 @@ class RollingZScoreDetector:
             http_error_rate=safe_float(curr.get("http_error_rate")),
         )
         explanation = (
-            " ".join(notes)
-            if is_anomaly
-            else build_ground_explanation([], False)
+            " ".join(notes) if is_anomaly else build_ground_explanation([], False)
         )
 
         return DetectorResult(

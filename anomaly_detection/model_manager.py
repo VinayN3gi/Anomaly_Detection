@@ -29,7 +29,7 @@ class InsufficientTrainingDataError(ValueError):
 
 
 class ModelManager:
-    """Manages Isolation Forest training, chronological splitting, joblib persistence, and loading."""
+    """Manages IF training, chronological splitting, joblib persistence, and loading."""
 
     def __init__(
         self,
@@ -123,7 +123,9 @@ class ModelManager:
             )
 
         ver = model_version or self._next_model_version(0)
-        feat_ver = str(train_records[0].get("feature_version") or app_config.FEATURE_VERSION)
+        feat_ver = str(
+            train_records[0].get("feature_version") or app_config.FEATURE_VERSION
+        )
         cols = list(feature_columns or DEFAULT_ISOLATION_FOREST_FEATURES)
 
         detector = IsolationForestDetector(
@@ -142,7 +144,8 @@ class ModelManager:
             eval_results = detector.predict_batch(eval_records)
             eval_anomaly_count = sum(1 for r in eval_results if r.is_anomaly)
 
-        model_id = f"if_{website_id if website_id is not None else 'pooled'}_{uuid.uuid4().hex[:10]}"
+        site_tag = website_id if website_id is not None else "pooled"
+        model_id = f"if_{site_tag}_{uuid.uuid4().hex[:10]}"
         train_start = ensure_utc(train_records[0]["window_start"])
         train_end = ensure_utc(train_records[-1]["window_end"])
         trained_at = detector.trained_at or datetime.now(timezone.utc)

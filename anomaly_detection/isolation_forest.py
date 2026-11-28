@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
-import numpy as np
 from sklearn.ensemble import IsolationForest
 
 from anomaly_detection.config import AnomalyDetectionConfig
@@ -51,9 +50,7 @@ class IsolationForestDetector:
         cols = list(feature_columns or DEFAULT_ISOLATION_FOREST_FEATURES)
         self.preprocessor = MLFeaturePreprocessor(feature_columns=cols)
         self.contamination = (
-            contamination
-            if contamination is not None
-            else cfg.isolation_contamination
+            contamination if contamination is not None else cfg.isolation_contamination
         )
         self.n_estimators = (
             n_estimators if n_estimators is not None else cfg.isolation_n_estimators
@@ -107,9 +104,7 @@ class IsolationForestDetector:
                 key=lambda item: abs(float(item[1])),
                 reverse=True,
             )
-            top_metrics = [
-                col for col, z_val in ranked[:4] if abs(float(z_val)) >= 1.5
-            ]
+            top_metrics = [col for col, z_val in ranked[:4] if abs(float(z_val)) >= 1.5]
             if is_anom and not top_metrics:
                 top_metrics = [col for col, _ in ranked[:2]]
 

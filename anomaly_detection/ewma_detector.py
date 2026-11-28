@@ -103,9 +103,7 @@ class EWMADetector:
 
         # 3. Failure rate vs EWMA failure baseline
         curr_fail = safe_float(curr.get("failure_rate"))
-        base_fail = (
-            safe_float(prev_row.get("ewma_failure_rate")) if prev_row else None
-        )
+        base_fail = safe_float(prev_row.get("ewma_failure_rate")) if prev_row else None
         if base_fail is None:
             base_fail = safe_float(curr.get("ewma_failure_rate"))
 
@@ -127,7 +125,9 @@ class EWMADetector:
         # 4. Gradual response-time degradation (sustained EWMA drift + streak)
         streak = int(curr.get("consecutive_latency_increases") or 0)
         if streak >= cfg.ewma_gradual_increase_streak and len(prior) >= 3:
-            earliest_ewma = safe_float(prior[-min(len(prior), streak)].get("ewma_total_time_ms"))
+            earliest_ewma = safe_float(
+                prior[-min(len(prior), streak)].get("ewma_total_time_ms")
+            )
             curr_ewma = safe_float(curr.get("ewma_total_time_ms"))
             if (
                 earliest_ewma is not None

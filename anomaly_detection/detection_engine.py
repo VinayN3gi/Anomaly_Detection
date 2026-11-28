@@ -154,9 +154,7 @@ class AnomalyDetectionEngine:
                     f"below confirmation threshold ({agreement_count}/{min_required})."
                 )
             else:
-                explanation = (
-                    "All active detectors report normal website behavior."
-                )
+                explanation = "All active detectors report normal website behavior."
 
         ml_ver = next(
             (
@@ -296,9 +294,7 @@ class AnomalyDetectionEngine:
                 anomalies_flagged += 1
 
             # Persist combined verdict + all active (non-UNAVAILABLE) detector outputs
-            for res in [combined] + [
-                r for r in individuals if r.status == "OK"
-            ]:
+            for res in [combined] + [r for r in individuals if r.status == "OK"]:
                 records_to_save.append(
                     res.to_persistence_dict(
                         website_id=website_id,

@@ -5,8 +5,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import math
 
-import pytest
-
 from anomaly_detection.changepoint_detector import ChangePointDetector
 from anomaly_detection.config import AnomalyDetectionConfig
 from anomaly_detection.ewma_detector import EWMADetector
@@ -133,8 +131,7 @@ def test_zscore_detects_spike_without_future_leakage():
     )
     # Normal baseline with slight variance
     history = [
-        _feature_win(idx=i, mean_total_time_ms=100.0 + (i % 3) * 2.0)
-        for i in range(10)
+        _feature_win(idx=i, mean_total_time_ms=100.0 + (i % 3) * 2.0) for i in range(10)
     ]
     # Include a future extreme spike in history list — must be ignored!
     future_spike = _feature_win(idx=20, mean_total_time_ms=99999.0)
@@ -218,7 +215,9 @@ def test_stl_detects_seasonal_residual_spike_and_ignores_normal_cycle():
 
     # Normal point matching seasonal cycle at i=36
     normal_val = 150.0 + 40.0 * math.sin(2.0 * math.pi * 36 / 12.0)
-    res_normal = detector.detect(_feature_win(idx=36, mean_total_time_ms=normal_val), series)
+    res_normal = detector.detect(
+        _feature_win(idx=36, mean_total_time_ms=normal_val), series
+    )
     assert res_normal.status == "OK"
     assert res_normal.is_anomaly is False
 
@@ -237,7 +236,9 @@ def test_stl_detects_seasonal_residual_spike_and_ignores_normal_cycle():
 
 
 def test_changepoint_insufficient_data():
-    detector = ChangePointDetector(AnomalyDetectionConfig(changepoint_min_observations=20))
+    detector = ChangePointDetector(
+        AnomalyDetectionConfig(changepoint_min_observations=20)
+    )
     history = [_feature_win(idx=i) for i in range(8)]
     res = detector.detect(_feature_win(idx=8), history)
     assert res.status == "INSUFFICIENT_DATA"
@@ -274,4 +275,6 @@ def test_changepoint_detects_regime_shift_and_ignores_stable_noise():
     assert res_shift.status == "OK"
     assert res_shift.is_anomaly is True
     assert "mean_total_time_ms" in res_shift.detected_metrics
-    assert len(res_shift.detector_metadata["change_timestamps"]["mean_total_time_ms"]) >= 1
+    assert (
+        len(res_shift.detector_metadata["change_timestamps"]["mean_total_time_ms"]) >= 1
+    )

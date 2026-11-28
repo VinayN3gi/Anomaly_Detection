@@ -87,7 +87,10 @@ class IsolationForestTrainRequest(BaseModel):
 
     website_id: int | None = Field(
         default=None,
-        description="Train website-specific model if sufficient data exists; omit for pooled model.",
+        description=(
+            "Train website-specific model if sufficient data exists;"
+            " omit for pooled model."
+        ),
     )
     window_duration: int = Field(default=60, ge=10)
     start_time: datetime | None = Field(default=None)

@@ -81,25 +81,47 @@ def test_detector_combination_strategies():
     curr = _feature_dict(10, anomalous=True)
 
     res_single_flag = [
-        DetectorResult("static_threshold", True, "MEDIUM", 2.0, ["mean_total_time_ms"], "High latency"),
+        DetectorResult(
+            "static_threshold",
+            True,
+            "MEDIUM",
+            2.0,
+            ["mean_total_time_ms"],
+            "High latency",
+        ),
         DetectorResult("rolling_zscore", False, "NONE", 0.5, [], "Normal"),
         DetectorResult("ewma", False, "NONE", 0.0, [], "Normal"),
     ]
     # n_of_m (min 2) should NOT flag on single MEDIUM detector
-    combined_nofm = engine.combine_detector_results(curr, res_single_flag, strategy="n_of_m")
+    combined_nofm = engine.combine_detector_results(
+        curr, res_single_flag, strategy="n_of_m"
+    )
     assert combined_nofm.is_anomaly is False
 
     # any strategy SHOULD flag
-    combined_any = engine.combine_detector_results(curr, res_single_flag, strategy="any")
+    combined_any = engine.combine_detector_results(
+        curr, res_single_flag, strategy="any"
+    )
     assert combined_any.is_anomaly is True
 
     # Two independent detectors -> n_of_m flags
     res_two_flags = [
-        DetectorResult("static_threshold", True, "MEDIUM", 2.0, ["mean_total_time_ms"], "High latency"),
-        DetectorResult("rolling_zscore", True, "HIGH", 4.5, ["mean_total_time_ms"], "High Z"),
+        DetectorResult(
+            "static_threshold",
+            True,
+            "MEDIUM",
+            2.0,
+            ["mean_total_time_ms"],
+            "High latency",
+        ),
+        DetectorResult(
+            "rolling_zscore", True, "HIGH", 4.5, ["mean_total_time_ms"], "High Z"
+        ),
         DetectorResult("ewma", False, "NONE", 0.0, [], "Normal"),
     ]
-    combined_two = engine.combine_detector_results(curr, res_two_flags, strategy="n_of_m")
+    combined_two = engine.combine_detector_results(
+        curr, res_two_flags, strategy="n_of_m"
+    )
     assert combined_two.is_anomaly is True
     assert combined_two.detector_metadata["agreement_count"] == 2
 
@@ -131,8 +153,12 @@ async def test_repository_persistence_and_duplicate_prevention(tmp_path: Path):
     async with repo.engine.begin() as conn:
         await conn.execute(
             text(
-                "INSERT INTO websites (id, name, url, is_active, check_interval, created_at, updated_at) "
-                "VALUES (1, 'Site1', 'http://example.com', 1, 60, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+                "INSERT INTO websites "
+                "(id, name, url, is_active, check_interval,"
+                " created_at, updated_at) "
+                "VALUES (1, 'Site1', 'http://example.com',"
+                " 1, 60, '2026-01-01T00:00:00Z',"
+                " '2026-01-01T00:00:00Z')"
             )
         )
 
@@ -193,26 +219,47 @@ def anomaly_api_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     with sqlite3.connect(db_file) as conn:
         conn.execute(
-            "INSERT INTO websites (id, name, url, is_active, check_interval, created_at, updated_at) "
-            "VALUES (1, 'Site1', 'http://example.com', 1, 60, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"
+            "INSERT INTO websites "
+            "(id, name, url, is_active, check_interval,"
+            " created_at, updated_at) "
+            "VALUES (1, 'Site1', 'http://example.com',"
+            " 1, 60, '2026-01-01T00:00:00Z',"
+            " '2026-01-01T00:00:00Z')"
         )
         for i in range(35):
             fd = _feature_dict(i, website_id=1, anomalous=(i >= 32))
             conn.execute(
                 "INSERT INTO website_features ("
-                "website_id, window_start, window_end, window_duration, feature_version, "
-                "probe_count, successful_probe_count, failed_probe_count, "
-                "mean_dns_lookup_ms, mean_tcp_connect_ms, mean_tls_handshake_ms, "
-                "mean_ttfb_ms, mean_total_time_ms, p50_total_time_ms, p95_total_time_ms, "
-                "p99_total_time_ms, min_total_time_ms, max_total_time_ms, std_total_time_ms, "
-                "success_rate, failure_rate, http_4xx_count, http_5xx_count, http_error_rate, "
-                "timeout_count, connection_failure_count, min_ssl_expiry_days, avg_ssl_expiry_days, "
-                "ssl_anomaly_count, dns_failure_count, rolling_stats, latency_rolling_zscore, "
-                "ewma_ttfb_ms, ewma_total_time_ms, ewma_failure_rate, log_mean_ttfb_ms, "
-                "log_mean_total_time_ms, log_p95_total_time_ms, log_max_total_time_ms, "
-                "consecutive_latency_increases, consecutive_failed_probes, failure_rate_trend, "
+                "website_id, window_start, window_end, "
+                "window_duration, feature_version, "
+                "probe_count, successful_probe_count, "
+                "failed_probe_count, "
+                "mean_dns_lookup_ms, mean_tcp_connect_ms, "
+                "mean_tls_handshake_ms, "
+                "mean_ttfb_ms, mean_total_time_ms, "
+                "p50_total_time_ms, p95_total_time_ms, "
+                "p99_total_time_ms, min_total_time_ms, "
+                "max_total_time_ms, std_total_time_ms, "
+                "success_rate, failure_rate, "
+                "http_4xx_count, http_5xx_count, "
+                "http_error_rate, "
+                "timeout_count, connection_failure_count, "
+                "min_ssl_expiry_days, avg_ssl_expiry_days, "
+                "ssl_anomaly_count, dns_failure_count, "
+                "rolling_stats, latency_rolling_zscore, "
+                "ewma_ttfb_ms, ewma_total_time_ms, "
+                "ewma_failure_rate, log_mean_ttfb_ms, "
+                "log_mean_total_time_ms, "
+                "log_p95_total_time_ms, "
+                "log_max_total_time_ms, "
+                "consecutive_latency_increases, "
+                "consecutive_failed_probes, "
+                "failure_rate_trend, "
                 "ground_truth_labels, created_at"
-                ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                ") VALUES ("
+                "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+                "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+                "?,?,?,?,?,?)",
                 (
                     1,
                     fd["window_start"].isoformat(),

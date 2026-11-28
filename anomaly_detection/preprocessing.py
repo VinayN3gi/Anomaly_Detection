@@ -144,7 +144,9 @@ class MLFeaturePreprocessor:
     def transform(self, records: Sequence[Any]) -> np.ndarray:
         """Transform evaluation or inference records using fitted training statistics."""
         if not self.is_fitted:
-            raise RuntimeError("MLFeaturePreprocessor must be fitted before transform().")
+            raise RuntimeError(
+                "MLFeaturePreprocessor must be fitted before transform()."
+            )
         mat = self.extract_matrix(records)
         if mat.shape[0] == 0:
             return mat

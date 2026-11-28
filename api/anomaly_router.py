@@ -53,21 +53,18 @@ def set_anomaly_components(
 
 
 def get_anomaly_repository() -> AnomalyRepository:
-    global _anomaly_repository
     if _anomaly_repository is None:
         set_anomaly_components(AnomalyRepository())
     return _anomaly_repository  # type: ignore[return-value]
 
 
 def get_model_manager() -> ModelManager:
-    global _model_manager
     if _model_manager is None:
         set_anomaly_components(get_anomaly_repository())
     return _model_manager  # type: ignore[return-value]
 
 
 def get_detection_engine() -> AnomalyDetectionEngine:
-    global _detection_engine
     if _detection_engine is None:
         set_anomaly_components(get_anomaly_repository())
     return _detection_engine  # type: ignore[return-value]
@@ -145,7 +142,9 @@ async def run_anomaly_detection(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
             ) from exc
         except Exception as exc:
-            logger.exception("Anomaly detection failed for website %d", payload.website_id)
+            logger.exception(
+                "Anomaly detection failed for website %d", payload.website_id
+            )
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Anomaly detection execution failed.",

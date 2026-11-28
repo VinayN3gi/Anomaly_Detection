@@ -542,7 +542,65 @@ curl -X POST "http://127.0.0.1:8000/api/features/process" \
 
 ---
 
-## 10. Running the Test Suite
+## 10. Phase 6: ML-Based Anomaly Detection
+
+Phase 6 implements a modular, unsupervised & statistical anomaly detection engine (`anomaly_detection/`) operating on Phase 5 `website_features` windows while strictly excluding ground-truth labels (`is_anomalous`, `ground_truth_labels`) from ML inputs.
+
+### Architecture
+
+```text
+Phase 2 Monitoring Data → Phase 3 Historical DB → Phase 5 Feature Engineering (website_features)
+                                                              ↓
+                                              Phase 6 Anomaly Detection Engine
+                                   [Threshold | Z-Score | EWMA | Isolation Forest | STL | Change-Point]
+                                                              ↓
+                                     anomaly_detections & anomaly_models DB → FastAPI (/api/anomalies/*, /api/models/*)
+```
+
+### Implemented Detectors
+
+| Family | Detector | Description |
+| :--- | :--- | :--- |
+| `rule_threshold` | **Static Threshold Baseline** | Configurable rules for total latency, HTTP 5xx error rate, failure rate, SSL expiry days, and DNS failure counts |
+| `statistical_zscore` | **Rolling Z-Score** | Causal Z-score `(X - μ) / σ` across latency and error metrics using strictly prior observations |
+| `statistical_ewma` | **EWMA Deviation** | Compares current latency/failure rates against smoothed Phase 5 EWMA baselines |
+| `ml_isolation_forest` | **Isolation Forest** | Primary multivariate unsupervised ML detector trained on 26 validated Phase 5 numerical features (`scikit-learn`, `joblib` + JSON sidecar) |
+| `seasonal_stl` | **STL Seasonal Residual** | `statsmodels` STL decomposition isolating seasonal residual spikes when sufficient history exists |
+| `structural_changepoint` | **Change-Point Detection** | `ruptures` PELT L2 structural break detector identifying regime shifts in latency/failure series |
+
+> **Score Semantics:** `IsolationForestDetector` returns `decision_function(X)` scores (negative = anomaly, positive = normal). Anomaly scores are **NOT** calibrated probabilities.
+
+### Training & Detection Commands
+
+```bash
+# 1. Train Isolation Forest model (chronological 80/20 split, no label leakage)
+curl -X POST "http://127.0.0.1:8000/api/models/isolation-forest/train" \
+     -H "Content-Type: application/json" \
+     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -d '{"window_duration": 60, "train_ratio": 0.8}'
+
+# 2. Run anomaly detection for website 1
+curl -X POST "http://127.0.0.1:8000/api/anomalies/detect" \
+     -H "Content-Type: application/json" \
+     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -d '{"website_id": 1, "window_duration": 60}'
+```
+
+### Anomaly & Model API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/anomalies/detect` | Trigger anomaly detection for one or all active websites (authenticated) |
+| `GET` | `/api/anomalies/latest` | Latest anomaly detection records across websites |
+| `GET` | `/api/anomalies/statistics` | Aggregate anomaly counts by severity and detection method |
+| `GET` | `/api/anomalies/website/{website_id}` | Paginated anomaly detections for a specific website |
+| `POST` | `/api/models/isolation-forest/train` | Train and register a new versioned Isolation Forest model (authenticated) |
+| `GET` | `/api/models` | List registered anomaly detection models and metadata |
+| `GET` | `/api/models/status` | Active model readiness status per website and pooled fallback |
+
+---
+
+## 11. Running the Test Suite
 
 Execute the test suite with coverage and verbose reporting:
 
@@ -550,7 +608,7 @@ Execute the test suite with coverage and verbose reporting:
 pytest -v
 ```
 
-The test suite validates (269 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21, Phase 5: 76):
+The test suite validates (291 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21, Phase 5: 76, Phase 6: 22):
 - Project directories and required dependencies (`test_setup.py`)
 - Anti-SSRF boundary enforcement and URL normalization (`test_security.py`)
 - Real-time HTTP/DNS/SSL probe behavior and error classification (`test_monitoring_engine.py`)
@@ -567,9 +625,12 @@ The test suite validates (269 tests total — Phase 1: 88, Phase 2: 65, Phase 3:
 - Causal rolling statistics, Z-scores, EWMA, and log1p transforms (`test_feature_rolling.py`)
 - End-to-end feature pipeline, ground-truth label isolation, and idempotent upsert (`test_feature_pipeline.py`)
 - Feature engineering `/api/features/*` API endpoints and authentication (`test_feature_api.py`)
+- Phase 6 statistical, rule-based, STL, and change-point detectors (`test_anomaly_detectors.py`)
+- Isolation Forest training, joblib versioning, chronological split, and ML leakage guards (`test_isolation_forest_and_models.py`)
+- Central `AnomalyDetectionEngine`, `AnomalyRepository`, `AnomalyDetectionScheduler`, and `/api/anomalies/*` & `/api/models/*` API (`test_anomaly_engine_and_api.py`)
 
 ---
 
-## 11. License
+## 12. License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

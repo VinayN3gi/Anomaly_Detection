@@ -100,13 +100,9 @@ class AnomalyRepository:
             if website_id is not None:
                 stmt = stmt.where(WebsiteFeature.website_id == website_id)
             if start_time is not None:
-                stmt = stmt.where(
-                    WebsiteFeature.window_start >= ensure_utc(start_time)
-                )
+                stmt = stmt.where(WebsiteFeature.window_start >= ensure_utc(start_time))
             if end_time is not None:
-                stmt = stmt.where(
-                    WebsiteFeature.window_end <= ensure_utc(end_time)
-                )
+                stmt = stmt.where(WebsiteFeature.window_end <= ensure_utc(end_time))
             stmt = stmt.order_by(
                 asc(WebsiteFeature.window_start), asc(WebsiteFeature.website_id)
             ).limit(limit)
@@ -195,17 +191,13 @@ class AnomalyRepository:
             if severity is not None:
                 stmt = stmt.where(AnomalyDetection.severity == severity.upper())
             if detection_method is not None:
-                stmt = stmt.where(
-                    AnomalyDetection.detection_method == detection_method
-                )
+                stmt = stmt.where(AnomalyDetection.detection_method == detection_method)
             if start_time is not None:
                 stmt = stmt.where(
                     AnomalyDetection.window_start >= ensure_utc(start_time)
                 )
             if end_time is not None:
-                stmt = stmt.where(
-                    AnomalyDetection.window_end <= ensure_utc(end_time)
-                )
+                stmt = stmt.where(AnomalyDetection.window_end <= ensure_utc(end_time))
             stmt = (
                 stmt.order_by(
                     desc(AnomalyDetection.window_start), desc(AnomalyDetection.id)
@@ -259,17 +251,13 @@ class AnomalyRepository:
                 AnomalyDetection.website_id == website_id
             )
             if detection_method is not None:
-                stmt = stmt.where(
-                    AnomalyDetection.detection_method == detection_method
-                )
+                stmt = stmt.where(AnomalyDetection.detection_method == detection_method)
             if start_time is not None:
                 stmt = stmt.where(
                     AnomalyDetection.window_start >= ensure_utc(start_time)
                 )
             if end_time is not None:
-                stmt = stmt.where(
-                    AnomalyDetection.window_end <= ensure_utc(end_time)
-                )
+                stmt = stmt.where(AnomalyDetection.window_end <= ensure_utc(end_time))
             stmt = (
                 stmt.order_by(
                     asc(AnomalyDetection.window_start), asc(AnomalyDetection.id)
