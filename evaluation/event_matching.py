@@ -76,13 +76,15 @@ def match_predictions_to_events(
     )
 
     used_prediction_keys: set[tuple[int, datetime, int, str]] = set()
-    results: list[EventMatchResult] = []
+    event_matches: dict[int, list[EvaluationRow]] = {
+        i: [] for i in range(len(fault_events))
+    }
 
-    for ev in fault_events:
+    # Pass 1: Match predictions strictly overlapping [actual_start_time, ev_end]
+    # so a previous event's post-end tolerance tail never steals a prediction
+    # that actually occurred during a subsequent fault event.
+    for idx, ev in enumerate(fault_events):
         ev_end = ev.actual_end_time if ev.actual_end_time is not None else ref_now
-        effective_end = ev_end + tolerance
-
-        matched_preds: list[EvaluationRow] = []
         for row in positive_preds:
             if row.website_id != ev.website_id:
                 continue
@@ -95,18 +97,46 @@ def match_predictions_to_events(
             if not cfg.allow_multi_event_match and pred_key in used_prediction_keys:
                 continue
 
-            # Prediction window overlaps [actual_start_time, effective_end]
-            # and prediction timestamp is at or after actual_start_time
-            window_overlaps = (
-                row.window_end > ev.actual_start_time
-                and row.window_start <= effective_end
+            in_actual_window = (
+                row.window_end > ev.actual_start_time and row.window_start < ev_end
             )
             ts_compatible = row.prediction_timestamp >= ev.actual_start_time
-            if window_overlaps and ts_compatible:
-                matched_preds.append(row)
+            if in_actual_window and ts_compatible:
+                event_matches[idx].append(row)
                 if not cfg.allow_multi_event_match:
                     used_prediction_keys.add(pred_key)
 
+    # Pass 2: For events still unmatched, check post-end tolerance window
+    if cfg.event_match_tolerance_seconds > 0:
+        for idx, ev in enumerate(fault_events):
+            if event_matches[idx]:
+                continue
+            ev_end = ev.actual_end_time if ev.actual_end_time is not None else ref_now
+            effective_end = ev_end + tolerance
+            for row in positive_preds:
+                if row.website_id != ev.website_id:
+                    continue
+                pred_key = (
+                    row.website_id,
+                    row.window_start,
+                    row.window_duration,
+                    row.detection_method,
+                )
+                if not cfg.allow_multi_event_match and pred_key in used_prediction_keys:
+                    continue
+
+                in_tolerance_tail = (
+                    row.window_start >= ev_end and row.window_start <= effective_end
+                )
+                ts_compatible = row.prediction_timestamp >= ev.actual_start_time
+                if in_tolerance_tail and ts_compatible:
+                    event_matches[idx].append(row)
+                    if not cfg.allow_multi_event_match:
+                        used_prediction_keys.add(pred_key)
+
+    results: list[EventMatchResult] = []
+    for idx, ev in enumerate(fault_events):
+        matched_preds = event_matches[idx]
         if matched_preds:
             first_ts = min(p.prediction_timestamp for p in matched_preds)
             delay_sec = max(0.0, (first_ts - ev.actual_start_time).total_seconds())

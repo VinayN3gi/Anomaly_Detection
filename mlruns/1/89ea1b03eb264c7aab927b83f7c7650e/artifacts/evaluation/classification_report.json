@@ -1,0 +1,33 @@
+{
+  "evaluated_observations": 20,
+  "tp": 0,
+  "tn": 10,
+  "fp": 0,
+  "fn": 10,
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1_score": 0.0,
+  "accuracy": 0.5,
+  "specificity": 1.0,
+  "false_positive_rate": 0.0,
+  "false_negative_rate": 1.0,
+  "balanced_accuracy": 0.5,
+  "matthews_corrcoef": 0.0,
+  "per_class": {
+    "NORMAL": {
+      "support": 10,
+      "precision": 0.5,
+      "recall": 1.0
+    },
+    "ANOMALY": {
+      "support": 10,
+      "precision": 0.0,
+      "recall": 0.0
+    }
+  },
+  "missing_classes": [],
+  "undefined_metrics": [
+    "precision",
+    "f1_score"
+  ]
+}

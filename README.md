@@ -600,7 +600,78 @@ curl -X POST "http://127.0.0.1:8000/api/anomalies/detect" \
 
 ---
 
-## 11. Running the Test Suite
+## 11. Phase 7: Model Evaluation, Experiment Tracking & MLflow Integration
+
+### Why Model Evaluation Is Necessary
+
+In AIOps website monitoring, accuracy alone is misleading because normal traffic vastly outnumbers anomalies. A model that always predicts `NORMAL` can achieve >95% accuracy while missing every outage. Phase 7 (`evaluation/`) evaluates all Phase 6 detectors against Phase 4 ground-truth fault windows using both **classification** and **operational** metrics, while tracking reproducible experiments in **MLflow**.
+
+### Classification Metrics & Confusion Matrix
+
+- **Confusion Matrix:** `TP` (anomaly detected), `TN` (normal window classified normal), `FP` (normal window falsely flagged), `FN` (missed anomaly).
+- **Precision (`TP / (TP + FP)`):** Fraction of raised alerts that were real faults (measures alert trustworthiness).
+- **Recall (`TP / (TP + FN)`):** Fraction of anomalous windows detected (measures outage coverage).
+- **F1-Score (`2 * P * R / (P + R)`):** Harmonic balance of Precision and Recall.
+- **Additional Metrics:** Specificity (`TN / (TN + FP)`), False Positive Rate (`FP / (FP + TN)`), False Negative Rate, Balanced Accuracy, Matthews Correlation Coefficient (MCC), and per-class Precision/Recall. Missing classes and zero denominators are handled safely without silent errors.
+
+### Window-Level vs. Event-Level Evaluation & Operational Metrics
+
+- **Window-Level Evaluation:** Scores each time window (e.g., `60s`) independently against aligned Phase 4 `ChaosEvent` labels. Unlabeled periods are **never** auto-labeled as `NORMAL` and are tracked separately in `evaluation_coverage`.
+- **Event-Level Evaluation:** Treats each Phase 4 fault incident as a single operational episode. By default, 1-to-1 chronological greedy matching prevents one prediction from satisfying multiple independent events.
+- **Detection Delay:** `First Detection Timestamp - Actual Fault Start Timestamp` (reported as mean, median, P95, max, and per fault category).
+- **False Alerts per Week:** Consecutive false-positive detections within `EVALUATION_FALSE_ALERT_GAP_SECONDS` (default `300s`) are grouped into a single incident and normalized by monitored website-weeks.
+- **Fault-Category Evaluation:** Separate metrics for `HIGH_LATENCY`, `HTTP_ERROR`, `CONNECTION_FAILURE`, `SSL_ANOMALY`, and `PERFORMANCE_DEGRADATION`.
+
+### Chronological Splitting & Data Leakage Prevention
+
+1. **Train (earliest 60%) / Validation (next 20%) / Test (latest 20%):** Sorted strictly by `(window_start, website_id)` with zero random shuffling.
+2. **Validation-Only Tuning:** Thresholds and `IsolationForest` contamination are tuned strictly on the validation slice using a multi-criteria selection objective (`F1`, `Recall`, `Event Detection Rate`, minus `False Alerts/Week` and `Median Delay` penalties).
+3. **Retrospective Separation:** Retrospective detectors (e.g. retrospective `ChangePointDetector`) are tagged `is_retrospective=True` and never ranked as real-time online winners.
+
+### MLflow Setup & Usage
+
+Phase 7 defaults to a local SQLite tracking store (`MLFLOW_TRACKING_URI=sqlite:///data/mlflow.db`) and supports a standalone MLflow server (`mlflow 3.18.0`):
+
+```bash
+# Start local MLflow UI & tracking server
+mlflow server --host 127.0.0.1 --port 5000 --backend-store-uri sqlite:///data/mlflow.db --default-artifact-root ./data/mlruns
+
+# Point the platform at the server
+export MLFLOW_TRACKING_URI=http://127.0.0.1:5000
+export MLFLOW_EXPERIMENT_NAME=website-anomaly-detection
+```
+
+### Running Evaluations & Exporting Reports
+
+```bash
+# Run evaluation on persisted Phase 6 predictions
+curl -X POST "http://127.0.0.1:8000/api/evaluation/run" \
+     -H "Content-Type: application/json" \
+     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -d '{"website_id": 1, "window_duration": 60, "mode": "persisted"}'
+
+# Compare all detectors and export CSV/JSON reports
+curl "http://127.0.0.1:8000/api/evaluation/comparison"
+curl "http://127.0.0.1:8000/api/evaluation/export?format=csv&report_type=comparison" -o comparison.csv
+```
+
+### Evaluation & MLflow API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/evaluation/run` | Execute evaluation (`persisted` or `chronological` mode) and log to MLflow (authenticated) |
+| `GET` | `/api/evaluation/runs` | List persisted `evaluation_runs` with pagination |
+| `GET` | `/api/evaluation/runs/{run_id}` | Get metadata for a specific evaluation run |
+| `GET` | `/api/evaluation/runs/{run_id}/metrics` | Get classification, operational, and fault-category metrics for a run |
+| `GET` | `/api/evaluation/comparison` | Live multi-detector comparison report |
+| `GET` | `/api/evaluation/fault-categories` | Per-fault-category evaluation breakdown |
+| `GET` | `/api/evaluation/export` | Export evaluation report as JSON or CSV (`comparison`, `fault_categories`, `detection_delay`, `false_alerts`) |
+| `GET` | `/api/mlflow/experiments` | List MLflow tracking experiments |
+| `GET` | `/api/mlflow/runs/{run_id}` | Retrieve MLflow run parameters, metrics, and tags |
+
+---
+
+## 12. Running the Test Suite
 
 Execute the test suite with coverage and verbose reporting:
 
@@ -608,7 +679,7 @@ Execute the test suite with coverage and verbose reporting:
 pytest -v
 ```
 
-The test suite validates (291 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21, Phase 5: 76, Phase 6: 22):
+The test suite validates (301 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21, Phase 5: 76, Phase 6: 22, Phase 7: 10):
 - Project directories and required dependencies (`test_setup.py`)
 - Anti-SSRF boundary enforcement and URL normalization (`test_security.py`)
 - Real-time HTTP/DNS/SSL probe behavior and error classification (`test_monitoring_engine.py`)
@@ -628,9 +699,11 @@ The test suite validates (291 tests total — Phase 1: 88, Phase 2: 65, Phase 3:
 - Phase 6 statistical, rule-based, STL, and change-point detectors (`test_anomaly_detectors.py`)
 - Isolation Forest training, joblib versioning, chronological split, and ML leakage guards (`test_isolation_forest_and_models.py`)
 - Central `AnomalyDetectionEngine`, `AnomalyRepository`, `AnomalyDetectionScheduler`, and `/api/anomalies/*` & `/api/models/*` API (`test_anomaly_engine_and_api.py`)
+- Phase 7 evaluation dataset construction, event matching, classification & operational metrics (`test_evaluation_metrics_and_matching.py`)
+- Phase 7 `ExperimentRunner`, MLflow tracking, CSV/JSON reports, DB persistence, and `/api/evaluation/*` & `/api/mlflow/*` API (`test_evaluation_runner_mlflow_and_api.py`)
 
 ---
 
-## 12. License
+## 13. License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

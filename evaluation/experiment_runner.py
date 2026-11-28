@@ -27,7 +27,6 @@ from evaluation.dataset_builder import (
 )
 from evaluation.detector_comparison import (
     compare_detectors,
-    compute_selection_objective,
     evaluate_single_detector,
 )
 from evaluation.evaluation_repository import EvaluationRepository
@@ -382,7 +381,7 @@ class ExperimentRunner:
                 train_recs, val_recs, events_list, random_state=random_state
             )
 
-        # Fit final Isolation Forest ONLY on train (+ optional val? keep strictly train to avoid val contamination)
+        # Fit final Isolation Forest strictly on train slice to prevent leakage
         anomaly_cfg = AnomalyDetectionConfig(
             zscore_threshold=best_params["zscore_threshold"],
             ewma_alpha=best_params["ewma_alpha"],

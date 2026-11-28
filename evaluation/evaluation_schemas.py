@@ -17,7 +17,10 @@ class EvaluationRunRequest(BaseModel):
     end_time: datetime | None = Field(default=None)
     mode: str = Field(
         default="persisted",
-        description="'persisted' evaluates stored Phase 6 predictions; 'chronological' runs train/val/test.",
+        description=(
+            "'persisted' evaluates stored Phase 6 predictions; "
+            "'chronological' runs train/val/test."
+        ),
     )
     random_state: int = Field(default=42)
     tune_on_validation: bool = Field(default=True)

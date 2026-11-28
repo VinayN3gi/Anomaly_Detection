@@ -209,6 +209,7 @@ class MLflowTracker:
                         mlflow.sklearn.log_model(
                             sk_model=sklearn_model,
                             name="isolation_forest_model",
+                            skops_trusted_types=["sklearn.tree._tree.Tree"],
                         )
                     except TypeError:
                         mlflow.sklearn.log_model(

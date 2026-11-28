@@ -1,0 +1,8 @@
+{
+  "run_uuid": "eval_db_static_threshold_8be4690114",
+  "git_commit_hash": "d4159d7",
+  "evaluation_mode": "causal_online",
+  "website_id": 1,
+  "window_duration": 60,
+  "selection_objective": 0.88
+}

@@ -1,0 +1,30 @@
+{
+  "evaluated_observations": 20,
+  "tp": 7,
+  "tn": 6,
+  "fp": 4,
+  "fn": 3,
+  "precision": 0.636364,
+  "recall": 0.7,
+  "f1_score": 0.666667,
+  "accuracy": 0.65,
+  "specificity": 0.6,
+  "false_positive_rate": 0.4,
+  "false_negative_rate": 0.3,
+  "balanced_accuracy": 0.65,
+  "matthews_corrcoef": 0.301511,
+  "per_class": {
+    "NORMAL": {
+      "support": 10,
+      "precision": 0.666667,
+      "recall": 0.6
+    },
+    "ANOMALY": {
+      "support": 10,
+      "precision": 0.636364,
+      "recall": 0.7
+    }
+  },
+  "missing_classes": [],
+  "undefined_metrics": []
+}

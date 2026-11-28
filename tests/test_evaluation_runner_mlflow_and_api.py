@@ -188,8 +188,8 @@ async def test_chronological_experiment_mlflow_db_and_reports(tmp_path: Path):
     repo = EvaluationRepository(db_url_or_path=str(db_file))
     await repo.init_tables()
 
-    mlruns_dir = tmp_path / "mlruns"
-    tracking_uri = f"file:///{mlruns_dir.as_posix()}"
+    mlflow_db = tmp_path / "mlflow.db"
+    tracking_uri = f"sqlite:///{mlflow_db.as_posix()}"
     reports_dir = tmp_path / "reports"
 
     cfg = EvaluationConfig(
@@ -293,10 +293,11 @@ def eval_api_client(tmp_path: Path):
         )
         conn.execute(
             "INSERT INTO chaos_experiments "
-            "(id, experiment_uuid, name, target_url, website_id, status, "
-            "fault_count, created_at) "
-            "VALUES (1, 'exp-1', 'EvalExp', 'http://chaos-target:8080', 1, "
-            "'COMPLETED', 2, '2026-03-02T00:00:00Z')"
+            "(id, name, website_id, target_url, status, created_at, "
+            "planned_start_time, planned_end_time) "
+            "VALUES (1, 'EvalExp', 1, 'http://chaos-target:8080', "
+            "'COMPLETED', '2026-03-02T00:00:00Z', ?, ?)",
+            (base.isoformat(), (base + timedelta(minutes=10)).isoformat()),
         )
         conn.execute(
             "INSERT INTO chaos_events "
@@ -350,9 +351,9 @@ def eval_api_client(tmp_path: Path):
             )
 
     repo = EvaluationRepository(db_url_or_path=str(db_file))
-    mlruns_dir = tmp_path / "mlruns_api"
+    mlflow_api_db = tmp_path / "mlflow_api.db"
     cfg = EvaluationConfig(
-        mlflow_tracking_uri=f"file:///{mlruns_dir.as_posix()}",
+        mlflow_tracking_uri=f"sqlite:///{mlflow_api_db.as_posix()}",
         mlflow_experiment_name="api-eval-test",
         reports_dir=tmp_path / "reports_api",
     )

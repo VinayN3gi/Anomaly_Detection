@@ -180,7 +180,7 @@ EVALUATION_REPORTS_DIR: Path = Path(
 )
 MLFLOW_TRACKING_URI: str = os.getenv(
     "MLFLOW_TRACKING_URI",
-    f"file:///{(DATA_DIR / 'mlruns').as_posix()}",
+    f"sqlite:///{(DATA_DIR / 'mlflow.db').as_posix()}",
 )
 MLFLOW_EXPERIMENT_NAME: str = os.getenv(
     "MLFLOW_EXPERIMENT_NAME", "website-anomaly-detection"
