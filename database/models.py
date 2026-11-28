@@ -670,3 +670,117 @@ class AnomalyModelMetadata(Base):
             "is_active": bool(self.is_active),
             "trained_at": _format_dt(self.trained_at),
         }
+
+
+class EvaluationRun(Base):
+    """Persisted evaluation and experiment run metadata (Phase 7)."""
+
+    __tablename__ = "evaluation_runs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    run_uuid = Column(String(64), unique=True, nullable=False, index=True)
+    experiment_name = Column(String(128), nullable=False, index=True)
+    mlflow_run_id = Column(String(64), nullable=True, index=True)
+    detection_method = Column(String(64), nullable=False, index=True)
+    model_version = Column(String(64), nullable=False, default="v1")
+    feature_version = Column(String(32), nullable=False, default="1.0.0")
+    dataset_start = Column(UTCDateTime, nullable=True)
+    dataset_end = Column(UTCDateTime, nullable=True)
+    training_period = Column(JSON, nullable=False, default=dict)
+    evaluation_period = Column(JSON, nullable=False, default=dict)
+    parameters = Column(JSON, nullable=False, default=dict)
+    evaluation_config = Column(JSON, nullable=False, default=dict)
+    git_commit_hash = Column(String(64), nullable=True)
+    status = Column(String(32), nullable=False, default="RUNNING", index=True)
+    error_message = Column(Text, nullable=True)
+    started_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    completed_at = Column(UTCDateTime, nullable=True)
+
+    metrics = relationship(
+        "EvaluationMetric",
+        back_populates="evaluation_run",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+    __table_args__ = (
+        Index(
+            "idx_evaluation_runs_method_started",
+            "detection_method",
+            "started_at",
+        ),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize EvaluationRun into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "run_uuid": self.run_uuid,
+            "experiment_name": self.experiment_name,
+            "mlflow_run_id": self.mlflow_run_id,
+            "detection_method": self.detection_method,
+            "model_version": self.model_version,
+            "feature_version": self.feature_version,
+            "dataset_start": _format_dt(self.dataset_start),
+            "dataset_end": _format_dt(self.dataset_end),
+            "training_period": self.training_period or {},
+            "evaluation_period": self.evaluation_period or {},
+            "parameters": self.parameters or {},
+            "evaluation_config": self.evaluation_config or {},
+            "git_commit_hash": self.git_commit_hash,
+            "status": self.status,
+            "error_message": self.error_message,
+            "started_at": _format_dt(self.started_at),
+            "completed_at": _format_dt(self.completed_at),
+        }
+
+
+class EvaluationMetric(Base):
+    """Persisted classification, operational, and per-category evaluation metrics (Phase 7)."""
+
+    __tablename__ = "evaluation_metrics"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    evaluation_run_id = Column(
+        Integer,
+        ForeignKey("evaluation_runs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    metric_name = Column(String(128), nullable=False, index=True)
+    metric_value = Column(Float, nullable=True)
+    metric_category = Column(String(32), nullable=False, default="classification")
+    fault_category = Column(String(64), nullable=False, default="ALL", index=True)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    evaluation_run = relationship("EvaluationRun", back_populates="metrics")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "evaluation_run_id",
+            "metric_name",
+            "metric_category",
+            "fault_category",
+            name="uq_eval_metric_run_name_cat_fault",
+        ),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize EvaluationMetric into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "evaluation_run_id": self.evaluation_run_id,
+            "metric_name": self.metric_name,
+            "metric_value": self.metric_value,
+            "metric_category": self.metric_category,
+            "fault_category": self.fault_category,
+            "created_at": _format_dt(self.created_at),
+        }

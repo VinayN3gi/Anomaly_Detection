@@ -21,6 +21,11 @@ from api.anomaly_router import (
     set_anomaly_components,
 )
 from api.chaos_router import router as chaos_router, set_chaos_engine
+from api.evaluation_router import (
+    evaluation_router,
+    mlflow_router,
+    set_evaluation_components,
+)
 from api.feature_router import router as feature_router, set_feature_repository
 from anomaly_detection.anomaly_repository import AnomalyRepository
 from anomaly_detection.detection_engine import AnomalyDetectionEngine
@@ -31,6 +36,7 @@ from config.logging_config import get_logger, setup_logging
 from database.chaos_repository import ChaosRepository
 from database.db import get_aggregate_stats, init_db
 from database.feature_repository import FeatureRepository
+from evaluation.evaluation_repository import EvaluationRepository
 from models.schemas import (
     CheckResultResponse,
     WebsiteCreate,
@@ -81,6 +87,10 @@ anomaly_scheduler = AnomalyDetectionScheduler(
     apscheduler_instance=scheduler.scheduler,
 )
 
+# Phase 7: shared evaluation repository and runner
+_eval_repo = EvaluationRepository()
+set_evaluation_components(_eval_repo)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -94,10 +104,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         chaos_engine.repository = ChaosRepository(db_url_or_path=service.db_path)
         active_feature_repo = FeatureRepository(db_url_or_path=service.db_path)
         active_anomaly_repo = AnomalyRepository(db_url_or_path=service.db_path)
+        active_eval_repo = EvaluationRepository(db_url_or_path=service.db_path)
     else:
         chaos_engine.repository = ChaosRepository()
         active_feature_repo = FeatureRepository()
         active_anomaly_repo = AnomalyRepository()
+        active_eval_repo = EvaluationRepository()
 
     set_feature_repository(active_feature_repo)
     feature_scheduler.pipeline.repository = active_feature_repo
@@ -106,6 +118,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     anomaly_engine.repository = active_anomaly_repo
     anomaly_engine.model_manager = active_model_mgr
     set_anomaly_components(active_anomaly_repo, active_model_mgr, anomaly_engine)
+    set_evaluation_components(active_eval_repo)
 
     scheduler.start()
     if config.CHAOS_ENABLED:
@@ -126,6 +139,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await feature_scheduler.pipeline.repository.engine.dispose()
     if anomaly_engine.repository.engine is not None:
         await anomaly_engine.repository.engine.dispose()
+    if active_eval_repo.engine is not None:
+        await active_eval_repo.engine.dispose()
     await scheduler.stop()
     logger.info("Platform shutdown complete.")
 
@@ -158,6 +173,10 @@ app.include_router(feature_router)
 # Register Anomaly Detection & ML Model Routers (Phase 6)
 app.include_router(anomaly_router)
 app.include_router(model_router)
+
+# Register Model Evaluation & MLflow Tracking Routers (Phase 7)
+app.include_router(evaluation_router)
+app.include_router(mlflow_router)
 
 
 @app.middleware("http")

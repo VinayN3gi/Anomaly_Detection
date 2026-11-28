@@ -252,6 +252,45 @@ CREATE TABLE IF NOT EXISTS anomaly_models (
 
 CREATE INDEX IF NOT EXISTS idx_anomaly_models_active
 ON anomaly_models(model_type, website_id, is_active);
+
+CREATE TABLE IF NOT EXISTS evaluation_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_uuid TEXT UNIQUE NOT NULL,
+    experiment_name TEXT NOT NULL,
+    mlflow_run_id TEXT,
+    detection_method TEXT NOT NULL,
+    model_version TEXT NOT NULL DEFAULT 'v1',
+    feature_version TEXT NOT NULL DEFAULT '1.0.0',
+    dataset_start TEXT,
+    dataset_end TEXT,
+    training_period TEXT NOT NULL DEFAULT '{}',
+    evaluation_period TEXT NOT NULL DEFAULT '{}',
+    parameters TEXT NOT NULL DEFAULT '{}',
+    evaluation_config TEXT NOT NULL DEFAULT '{}',
+    git_commit_hash TEXT,
+    status TEXT NOT NULL DEFAULT 'RUNNING',
+    error_message TEXT,
+    started_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_evaluation_runs_method_started
+ON evaluation_runs(detection_method, started_at);
+
+CREATE TABLE IF NOT EXISTS evaluation_metrics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    evaluation_run_id INTEGER NOT NULL,
+    metric_name TEXT NOT NULL,
+    metric_value REAL,
+    metric_category TEXT NOT NULL DEFAULT 'classification',
+    fault_category TEXT NOT NULL DEFAULT 'ALL',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (evaluation_run_id) REFERENCES evaluation_runs(id) ON DELETE CASCADE,
+    UNIQUE (evaluation_run_id, metric_name, metric_category, fault_category)
+);
+
+CREATE INDEX IF NOT EXISTS idx_evaluation_metrics_run
+ON evaluation_metrics(evaluation_run_id, fault_category);
 """
 
 

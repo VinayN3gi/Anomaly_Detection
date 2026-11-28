@@ -40,6 +40,7 @@ API_DIR: Path = PROJECT_ROOT / "api"
 ANOMALY_DETECTION_DIR: Path = PROJECT_ROOT / "anomaly_detection"
 ALERTING_DIR: Path = PROJECT_ROOT / "alerting"
 FEATURE_ENGINEERING_DIR: Path = PROJECT_ROOT / "feature_engineering"
+EVALUATION_DIR: Path = PROJECT_ROOT / "evaluation"
 
 # Database path (SQLite default, PostgreSQL/TimescaleDB supported)
 DEFAULT_DB_PATH: Path = DATA_DIR / "monitoring.db"
@@ -173,6 +174,26 @@ ANOMALY_CONFIRMATION_MIN_DETECTORS: int = int(
     os.getenv("ANOMALY_CONFIRMATION_MIN_DETECTORS", "2")
 )
 
+# Phase 7: Model Evaluation, Experiment Tracking & MLflow Integration
+EVALUATION_REPORTS_DIR: Path = Path(
+    os.getenv("EVALUATION_REPORTS_DIR", str(DATA_DIR / "evaluation_reports"))
+)
+MLFLOW_TRACKING_URI: str = os.getenv(
+    "MLFLOW_TRACKING_URI",
+    f"file:///{(DATA_DIR / 'mlruns').as_posix()}",
+)
+MLFLOW_EXPERIMENT_NAME: str = os.getenv(
+    "MLFLOW_EXPERIMENT_NAME", "website-anomaly-detection"
+)
+EVALUATION_EVENT_MATCH_TOLERANCE_SECONDS: int = int(
+    os.getenv("EVALUATION_EVENT_MATCH_TOLERANCE_SECONDS", "120")
+)
+EVALUATION_FALSE_ALERT_GAP_SECONDS: int = int(
+    os.getenv("EVALUATION_FALSE_ALERT_GAP_SECONDS", "300")
+)
+EVALUATION_TRAIN_RATIO: float = float(os.getenv("EVALUATION_TRAIN_RATIO", "0.6"))
+EVALUATION_VAL_RATIO: float = float(os.getenv("EVALUATION_VAL_RATIO", "0.2"))
+
 # API Server defaults
 API_HOST: str = os.getenv("API_HOST", "127.0.0.1")
 API_PORT: int = int(os.getenv("API_PORT", "8000"))
@@ -200,6 +221,7 @@ PROJECT_DIRECTORIES: tuple[Path, ...] = (
     ALERTING_DIR,
     FEATURE_ENGINEERING_DIR,
     ANOMALY_MODEL_DIR,
+    EVALUATION_REPORTS_DIR,
 )
 
 
