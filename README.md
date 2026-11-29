@@ -671,7 +671,94 @@ curl "http://127.0.0.1:8000/api/evaluation/export?format=csv&report_type=compari
 
 ---
 
-## 12. Running the Test Suite
+## 12. Phase 8: Smart Alerting & Incident Management
+
+### Alerting Architecture
+
+```text
+Website Monitoring
+        ↓
+Feature Engineering
+        ↓
+ML Anomaly Detection
+        ↓
+Alert Rule Engine
+        ↓
+N-of-M Confirmation
+        ↓
+Incident Management
+        ↓
+Notification System
+        ↓
+Recovery Detection
+        ↓
+Incident Resolution
+```
+
+### Anomalies vs. Alerts vs. Incidents
+- **Anomaly (`anomaly_detections`):** A single window-level statistical or ML deviation from Phase 6.
+- **Alert (`alerts`):** A rule-matched, confirmed anomaly trigger (via `single`, `n_of_m`, `consecutive`, or `detector_agreement` confirmation) with severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`).
+- **Incident (`incidents`):** An ongoing operational episode grouping related alerts by `(website_id, alert_category)` across an active lifecycle: `OPEN → ACKNOWLEDGED → RESOLVED` (with `SUPPRESSED` alert audit tracking and automatic reopening on recurring faults).
+
+### False-Positive Reduction, Suppression & Recovery
+- **N-of-M Confirmation:** Evaluates only completed windows (default `3` of last `5` windows, with severity-specific overrides e.g. `2/3` for `CRITICAL`) and never treats missing telemetry as healthy.
+- **Duplicate Suppression:** Suppresses repeat notifications during an active incident within `ALERT_COOLDOWN_SECONDS` (default `300s`), while bypassing cooldown if severity escalates and preserving suppressed alert records.
+- **Recovery Detection:** Resolves active incidents only after `INCIDENT_RECOVERY_CONSECUTIVE_PROBES` (default `3`) consecutive healthy probes matching category rules (availability, latency, HTTP errors, SSL) and zero active post-incident anomalies.
+
+### Notification Channels & Background Processing
+- **In-App (`NOTIFICATIONS_IN_APP_ENABLED=true`):** Persisted in `notifications` with read/unread tracking (`GET /api/notifications/unread`, `POST /api/notifications/{id}/read`).
+- **Email (`NOTIFICATIONS_EMAIL_ENABLED=true`):** Configurable SMTP with TLS (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SENDER`, `ALERT_EMAIL_RECIPIENTS`).
+- **Slack (`NOTIFICATIONS_SLACK_ENABLED=true`):** Async webhook delivery (`SLACK_WEBHOOK_URL`); webhook URLs are masked in logs, DB records, and API responses.
+- **Background Scheduler (`AlertingScheduler`):** Controlled via `ALERTING_SCHEDULER_ENABLED` / `ALERTING_INTERVAL`, runs separately from the 60s website probe scheduler with bounded notification retries (`NOTIFICATION_MAX_RETRIES`).
+
+### Example Alert & Incident Records
+
+```json
+{
+  "incident_id": "INC-1-A4F91B2C",
+  "website_id": 1,
+  "alert_category": "ml_anomaly",
+  "severity": "HIGH",
+  "status": "OPEN",
+  "primary_detection_method": "isolation_forest",
+  "affected_metrics": ["mean_total_time_ms"],
+  "occurrence_count": 2
+}
+```
+
+### Alerting, Incident & Notification API Endpoints
+
+| Method | Endpoint | Description |
+| :--- | :--- | :--- |
+| `POST/GET` | `/api/alert-rules` | Create or list alert rules (global or per-website) |
+| `GET/PATCH/DELETE` | `/api/alert-rules/{rule_id}` | Inspect, update, or delete an alert rule |
+| `GET` | `/api/alerts`, `/api/alerts/statistics` | Query confirmed/suppressed alerts and aggregate stats |
+| `GET` | `/api/incidents`, `/api/incidents/active` | List all or active (`OPEN`/`ACKNOWLEDGED`) incidents |
+| `POST` | `/api/incidents/{id}/acknowledge`, `/resolve` | Manually acknowledge or resolve an incident (authenticated) |
+| `GET` | `/api/incidents/{id}/events` | Retrieve incident lifecycle audit trail (`incident_events`) |
+| `GET` | `/api/notifications`, `/api/notifications/unread` | List notification history or unread in-app inbox |
+| `POST` | `/api/notifications/{id}/read`, `/test` | Mark notification read or test a channel (authenticated) |
+| `POST` | `/api/alerting/process` | Trigger alert evaluation, incident grouping & recovery check (authenticated) |
+
+### Running Alert Processing & Testing Notifications
+
+```bash
+# Trigger Phase 8 alert processing
+curl -X POST "http://127.0.0.1:8000/api/alerting/process" \
+     -H "Content-Type: application/json" \
+     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -d '{"website_id": 1, "window_duration": 60}'
+
+# Test in-app / email / slack notification channel
+curl -X POST "http://127.0.0.1:8000/api/notifications/test" \
+     -H "Content-Type: application/json" \
+     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -d '{"channel": "in_app"}'
+```
+
+---
+
+## 13. Running the Test Suite
 
 Execute the test suite with coverage and verbose reporting:
 
@@ -679,7 +766,7 @@ Execute the test suite with coverage and verbose reporting:
 pytest -v
 ```
 
-The test suite validates (301 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21, Phase 5: 76, Phase 6: 22, Phase 7: 10):
+The test suite validates (309 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21, Phase 5: 76, Phase 6: 22, Phase 7: 10, Phase 8: 8):
 - Project directories and required dependencies (`test_setup.py`)
 - Anti-SSRF boundary enforcement and URL normalization (`test_security.py`)
 - Real-time HTTP/DNS/SSL probe behavior and error classification (`test_monitoring_engine.py`)
@@ -701,9 +788,11 @@ The test suite validates (301 tests total — Phase 1: 88, Phase 2: 65, Phase 3:
 - Central `AnomalyDetectionEngine`, `AnomalyRepository`, `AnomalyDetectionScheduler`, and `/api/anomalies/*` & `/api/models/*` API (`test_anomaly_engine_and_api.py`)
 - Phase 7 evaluation dataset construction, event matching, classification & operational metrics (`test_evaluation_metrics_and_matching.py`)
 - Phase 7 `ExperimentRunner`, MLflow tracking, CSV/JSON reports, DB persistence, and `/api/evaluation/*` & `/api/mlflow/*` API (`test_evaluation_runner_mlflow_and_api.py`)
+- Phase 8 alert rules, N-of-M/consecutive/agreement confirmation, severity, suppression & recovery (`test_alerting_rules_confirmation_and_recovery.py`)
+- Phase 8 incident lifecycle, mocked SMTP/Slack/in-app channels, retries, concurrency & FastAPI (`test_incidents_notifications_and_api.py`)
 
 ---
 
-## 13. License
+## 14. License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.

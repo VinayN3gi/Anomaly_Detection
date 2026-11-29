@@ -15,6 +15,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 import config
+from api.alerting_router import (
+    alerting_router,
+    alerts_router,
+    incidents_router,
+    notifications_router,
+    rules_router,
+    set_alerting_components,
+)
 from api.anomaly_router import (
     anomaly_router,
     model_router,
@@ -27,6 +35,8 @@ from api.evaluation_router import (
     set_evaluation_components,
 )
 from api.feature_router import router as feature_router, set_feature_repository
+from alerting.alert_repository import AlertRepository
+from alerting.alert_service import AlertProcessingPipeline
 from anomaly_detection.anomaly_repository import AnomalyRepository
 from anomaly_detection.detection_engine import AnomalyDetectionEngine
 from anomaly_detection.model_manager import ModelManager
@@ -45,6 +55,7 @@ from models.schemas import (
     WebsiteUpdate,
 )
 from monitoring.security import SecurityValidationError
+from scheduler.alerting_scheduler import AlertingScheduler
 from scheduler.anomaly_scheduler import AnomalyDetectionScheduler
 from scheduler.feature_scheduler import FeatureProcessingScheduler
 from scheduler.monitor_scheduler import MonitoringScheduler
@@ -91,6 +102,15 @@ anomaly_scheduler = AnomalyDetectionScheduler(
 _eval_repo = EvaluationRepository()
 set_evaluation_components(_eval_repo)
 
+# Phase 8: shared alerting repository, pipeline, and scheduler
+_alert_repo = AlertRepository()
+alert_pipeline = AlertProcessingPipeline(repository=_alert_repo)
+set_alerting_components(_alert_repo, pipeline=alert_pipeline)
+alerting_scheduler = AlertingScheduler(
+    pipeline=alert_pipeline,
+    apscheduler_instance=scheduler.scheduler,
+)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -105,11 +125,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         active_feature_repo = FeatureRepository(db_url_or_path=service.db_path)
         active_anomaly_repo = AnomalyRepository(db_url_or_path=service.db_path)
         active_eval_repo = EvaluationRepository(db_url_or_path=service.db_path)
+        active_alert_repo = AlertRepository(db_url_or_path=service.db_path)
     else:
         chaos_engine.repository = ChaosRepository()
         active_feature_repo = FeatureRepository()
         active_anomaly_repo = AnomalyRepository()
         active_eval_repo = EvaluationRepository()
+        active_alert_repo = AlertRepository()
 
     set_feature_repository(active_feature_repo)
     feature_scheduler.pipeline.repository = active_feature_repo
@@ -120,6 +142,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     set_anomaly_components(active_anomaly_repo, active_model_mgr, anomaly_engine)
     set_evaluation_components(active_eval_repo)
 
+    active_alert_pipeline = AlertProcessingPipeline(repository=active_alert_repo)
+    alerting_scheduler.pipeline = active_alert_pipeline
+    set_alerting_components(active_alert_repo, pipeline=active_alert_pipeline)
+
     scheduler.start()
     if config.CHAOS_ENABLED:
         await chaos_scheduler.startup()
@@ -127,12 +153,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         feature_scheduler.start()
     if config.ANOMALY_DETECTION_SCHEDULER_ENABLED:
         anomaly_scheduler.start()
+    if config.ALERTING_SCHEDULER_ENABLED:
+        alerting_scheduler.start()
     logger.info("Background monitoring and chaos schedulers started successfully.")
     yield
     logger.info("Shutting down background schedulers...")
     await chaos_scheduler.shutdown()
     await feature_scheduler.stop()
     await anomaly_scheduler.stop()
+    await alerting_scheduler.stop()
     if chaos_engine.repository.engine is not None:
         await chaos_engine.repository.engine.dispose()
     if feature_scheduler.pipeline.repository.engine is not None:
@@ -141,6 +170,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await anomaly_engine.repository.engine.dispose()
     if active_eval_repo.engine is not None:
         await active_eval_repo.engine.dispose()
+    if active_alert_repo.engine is not None:
+        await active_alert_repo.engine.dispose()
     await scheduler.stop()
     logger.info("Platform shutdown complete.")
 
@@ -177,6 +208,13 @@ app.include_router(model_router)
 # Register Model Evaluation & MLflow Tracking Routers (Phase 7)
 app.include_router(evaluation_router)
 app.include_router(mlflow_router)
+
+# Register Smart Alerting, Incident Management & Notification Routers (Phase 8)
+app.include_router(rules_router)
+app.include_router(alerts_router)
+app.include_router(incidents_router)
+app.include_router(notifications_router)
+app.include_router(alerting_router)
 
 
 @app.middleware("http")

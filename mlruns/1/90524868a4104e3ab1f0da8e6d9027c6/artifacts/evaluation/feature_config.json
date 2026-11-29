@@ -1,0 +1,30 @@
+{
+  "feature_columns": [
+    "mean_dns_lookup_ms",
+    "mean_tcp_connect_ms",
+    "mean_tls_handshake_ms",
+    "mean_ttfb_ms",
+    "mean_total_time_ms",
+    "p95_total_time_ms",
+    "std_total_time_ms",
+    "failure_rate",
+    "http_error_rate",
+    "http_5xx_count",
+    "http_4xx_count",
+    "timeout_count",
+    "connection_failure_count",
+    "min_ssl_expiry_days",
+    "ssl_anomaly_count",
+    "dns_failure_count",
+    "latency_rolling_zscore",
+    "ewma_ttfb_ms",
+    "ewma_total_time_ms",
+    "ewma_failure_rate",
+    "log_mean_ttfb_ms",
+    "log_mean_total_time_ms",
+    "log_p95_total_time_ms",
+    "consecutive_latency_increases",
+    "consecutive_failed_probes",
+    "failure_rate_trend"
+  ]
+}

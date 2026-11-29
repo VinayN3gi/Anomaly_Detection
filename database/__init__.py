@@ -26,6 +26,8 @@ from database.chaos_repository import (
 )
 from database.feature_repository import FeatureRepository
 from database.models import (
+    Alert,
+    AlertRule,
     AnomalyDetection,
     AnomalyModelMetadata,
     Base,
@@ -33,7 +35,11 @@ from database.models import (
     ChaosExperiment,
     EvaluationMetric,
     EvaluationRun,
+    Incident,
+    IncidentEvent,
     MonitoringResult,
+    Notification,
+    NotificationPreference,
     Website,
     WebsiteFeature,
 )
@@ -62,6 +68,12 @@ __all__ = [
     "AnomalyModelMetadata",
     "EvaluationRun",
     "EvaluationMetric",
+    "AlertRule",
+    "Incident",
+    "Alert",
+    "IncidentEvent",
+    "Notification",
+    "NotificationPreference",
     "MonitoringRepository",
     "AsyncMonitoringRepository",
     "ChaosRepository",

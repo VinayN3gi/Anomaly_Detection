@@ -784,3 +784,353 @@ class EvaluationMetric(Base):
             "fault_category": self.fault_category,
             "created_at": _format_dt(self.created_at),
         }
+
+
+class AlertRule(Base):
+    """Configurable alert rule for availability, performance, SSL, and ML anomalies (Phase 8)."""
+
+    __tablename__ = "alert_rules"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(128), unique=True, nullable=False, index=True)
+    description = Column(Text, nullable=True)
+    rule_type = Column(String(32), nullable=False, index=True)
+    condition_config = Column(JSON, nullable=False, default=dict)
+    severity = Column(String(16), nullable=False, default="MEDIUM")
+    enabled = Column(Boolean, nullable=False, default=True, index=True)
+    website_id = Column(
+        Integer,
+        ForeignKey("websites.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    website = relationship("Website")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize AlertRule into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "rule_type": self.rule_type,
+            "condition_config": self.condition_config or {},
+            "severity": self.severity,
+            "enabled": bool(self.enabled),
+            "website_id": self.website_id,
+            "created_at": _format_dt(self.created_at),
+            "updated_at": _format_dt(self.updated_at),
+        }
+
+
+class Incident(Base):
+    """Operational incident grouping related confirmed alerts (Phase 8)."""
+
+    __tablename__ = "incidents"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    incident_id = Column(String(64), unique=True, nullable=False, index=True)
+    website_id = Column(
+        Integer,
+        ForeignKey("websites.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    alert_category = Column(String(32), nullable=False, index=True)
+    title = Column(String(256), nullable=False)
+    description = Column(Text, nullable=True)
+    severity = Column(String(16), nullable=False, default="MEDIUM", index=True)
+    status = Column(String(32), nullable=False, default="OPEN", index=True)
+    primary_detection_method = Column(String(64), nullable=False)
+    affected_metrics = Column(JSON, nullable=False, default=list)
+    first_detected_at = Column(UTCDateTime, nullable=False)
+    last_detected_at = Column(UTCDateTime, nullable=False)
+    acknowledged_at = Column(UTCDateTime, nullable=True)
+    resolved_at = Column(UTCDateTime, nullable=True)
+    last_notified_at = Column(UTCDateTime, nullable=True)
+    occurrence_count = Column(Integer, nullable=False, default=1)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    website = relationship("Website")
+    alerts = relationship("Alert", back_populates="incident")
+    events = relationship(
+        "IncidentEvent",
+        back_populates="incident",
+        cascade="all, delete-orphan",
+        order_by="IncidentEvent.created_at",
+    )
+
+    __table_args__ = (
+        Index(
+            "idx_incidents_site_cat_status",
+            "website_id",
+            "alert_category",
+            "status",
+        ),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize Incident into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "incident_id": self.incident_id,
+            "website_id": self.website_id,
+            "alert_category": self.alert_category,
+            "title": self.title,
+            "description": self.description,
+            "severity": self.severity,
+            "status": self.status,
+            "primary_detection_method": self.primary_detection_method,
+            "affected_metrics": self.affected_metrics or [],
+            "first_detected_at": _format_dt(self.first_detected_at),
+            "last_detected_at": _format_dt(self.last_detected_at),
+            "acknowledged_at": _format_dt(self.acknowledged_at),
+            "resolved_at": _format_dt(self.resolved_at),
+            "last_notified_at": _format_dt(self.last_notified_at),
+            "occurrence_count": self.occurrence_count,
+            "created_at": _format_dt(self.created_at),
+            "updated_at": _format_dt(self.updated_at),
+        }
+
+
+class Alert(Base):
+    """Confirmed or suppressed operational alert linked to an Incident (Phase 8)."""
+
+    __tablename__ = "alerts"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    website_id = Column(
+        Integer,
+        ForeignKey("websites.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    incident_id = Column(
+        Integer,
+        ForeignKey("incidents.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    anomaly_detection_id = Column(
+        Integer,
+        ForeignKey("anomaly_detections.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    rule_id = Column(
+        Integer,
+        ForeignKey("alert_rules.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    window_start = Column(UTCDateTime, nullable=True, index=True)
+    title = Column(String(256), nullable=False)
+    description = Column(Text, nullable=True)
+    severity = Column(String(16), nullable=False, default="MEDIUM", index=True)
+    status = Column(String(32), nullable=False, default="CONFIRMED", index=True)
+    detection_method = Column(String(64), nullable=False)
+    metric_details = Column(JSON, nullable=False, default=dict)
+    contributing_observations = Column(JSON, nullable=False, default=list)
+    is_suppressed = Column(Boolean, nullable=False, default=False, index=True)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    website = relationship("Website")
+    incident = relationship("Incident", back_populates="alerts")
+    rule = relationship("AlertRule")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "website_id",
+            "anomaly_detection_id",
+            "rule_id",
+            name="uq_alerts_site_det_rule",
+        ),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize Alert into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "website_id": self.website_id,
+            "incident_id": self.incident_id,
+            "anomaly_detection_id": self.anomaly_detection_id,
+            "rule_id": self.rule_id,
+            "window_start": _format_dt(self.window_start),
+            "title": self.title,
+            "description": self.description,
+            "severity": self.severity,
+            "status": self.status,
+            "detection_method": self.detection_method,
+            "metric_details": self.metric_details or {},
+            "contributing_observations": self.contributing_observations or [],
+            "is_suppressed": bool(self.is_suppressed),
+            "created_at": _format_dt(self.created_at),
+        }
+
+
+class IncidentEvent(Base):
+    """Audit trail of lifecycle transitions on an Incident (Phase 8)."""
+
+    __tablename__ = "incident_events"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    incident_id = Column(
+        Integer,
+        ForeignKey("incidents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    event_type = Column(String(32), nullable=False, index=True)
+    description = Column(Text, nullable=True)
+    event_metadata = Column(JSON, nullable=False, default=dict)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    incident = relationship("Incident", back_populates="events")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize IncidentEvent into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "incident_id": self.incident_id,
+            "event_type": self.event_type,
+            "description": self.description,
+            "metadata": self.event_metadata or {},
+            "created_at": _format_dt(self.created_at),
+        }
+
+
+class Notification(Base):
+    """Persisted notification delivery & in-app inbox record (Phase 8)."""
+
+    __tablename__ = "notifications"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    alert_id = Column(
+        Integer,
+        ForeignKey("alerts.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    incident_id = Column(
+        Integer,
+        ForeignKey("incidents.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    channel = Column(String(32), nullable=False, index=True)
+    recipient = Column(String(256), nullable=False)
+    subject = Column(String(256), nullable=False)
+    message = Column(Text, nullable=False)
+    status = Column(String(32), nullable=False, default="PENDING", index=True)
+    attempt_count = Column(Integer, nullable=False, default=0)
+    last_error = Column(Text, nullable=True)
+    dedup_key = Column(String(128), unique=True, nullable=True, index=True)
+    is_read = Column(Boolean, nullable=False, default=False, index=True)
+    read_at = Column(UTCDateTime, nullable=True)
+    sent_at = Column(UTCDateTime, nullable=True)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize Notification into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "alert_id": self.alert_id,
+            "incident_id": self.incident_id,
+            "channel": self.channel,
+            "recipient": self.recipient,
+            "subject": self.subject,
+            "message": self.message,
+            "status": self.status,
+            "attempt_count": self.attempt_count,
+            "last_error": self.last_error,
+            "dedup_key": self.dedup_key,
+            "is_read": bool(self.is_read),
+            "read_at": _format_dt(self.read_at),
+            "sent_at": _format_dt(self.sent_at),
+            "created_at": _format_dt(self.created_at),
+        }
+
+
+class NotificationPreference(Base):
+    """Per-website or global channel notification preferences (Phase 8)."""
+
+    __tablename__ = "notification_preferences"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    website_id = Column(
+        Integer,
+        ForeignKey("websites.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    channel = Column(String(32), nullable=False)
+    enabled = Column(Boolean, nullable=False, default=True)
+    min_severity = Column(String(16), nullable=False, default="LOW")
+    notify_on_recovery = Column(Boolean, nullable=False, default=True)
+    cooldown_seconds = Column(Integer, nullable=False, default=300)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "website_id",
+            "channel",
+            name="uq_notif_pref_site_channel",
+        ),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize NotificationPreference into a JSON-friendly dictionary."""
+        return {
+            "id": self.id,
+            "website_id": self.website_id,
+            "channel": self.channel,
+            "enabled": bool(self.enabled),
+            "min_severity": self.min_severity,
+            "notify_on_recovery": bool(self.notify_on_recovery),
+            "cooldown_seconds": self.cooldown_seconds,
+            "created_at": _format_dt(self.created_at),
+            "updated_at": _format_dt(self.updated_at),
+        }

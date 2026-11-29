@@ -1,0 +1,22 @@
+{
+  "precision_recall_curve": {
+    "precision": [
+      0.5,
+      1.0
+    ],
+    "recall": [
+      1.0,
+      0.0
+    ]
+  },
+  "roc_curve": {
+    "fpr": [
+      0.0,
+      1.0
+    ],
+    "tpr": [
+      0.0,
+      1.0
+    ]
+  }
+}

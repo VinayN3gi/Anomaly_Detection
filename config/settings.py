@@ -194,6 +194,52 @@ EVALUATION_FALSE_ALERT_GAP_SECONDS: int = int(
 EVALUATION_TRAIN_RATIO: float = float(os.getenv("EVALUATION_TRAIN_RATIO", "0.6"))
 EVALUATION_VAL_RATIO: float = float(os.getenv("EVALUATION_VAL_RATIO", "0.2"))
 
+# Phase 8: Smart Alerting, Incident Management & Notifications
+NOTIFICATIONS_DIR: Path = PROJECT_ROOT / "notifications"
+ALERTING_SCHEDULER_ENABLED: bool = (
+    os.getenv("ALERTING_SCHEDULER_ENABLED", "false").lower() == "true"
+)
+ALERTING_INTERVAL: int = int(os.getenv("ALERTING_INTERVAL", "60"))
+ALERT_CONFIRMATION_MODE: str = os.getenv("ALERT_CONFIRMATION_MODE", "n_of_m")
+ALERT_CONFIRMATION_N: int = int(os.getenv("ALERT_CONFIRMATION_N", "3"))
+ALERT_CONFIRMATION_M: int = int(os.getenv("ALERT_CONFIRMATION_M", "5"))
+ALERT_DETECTOR_AGREEMENT_MIN: int = int(os.getenv("ALERT_DETECTOR_AGREEMENT_MIN", "2"))
+ALERT_COOLDOWN_SECONDS: int = int(os.getenv("ALERT_COOLDOWN_SECONDS", "300"))
+INCIDENT_GROUPING_WINDOW_SECONDS: int = int(
+    os.getenv("INCIDENT_GROUPING_WINDOW_SECONDS", "1800")
+)
+INCIDENT_RECOVERY_CONSECUTIVE_PROBES: int = int(
+    os.getenv("INCIDENT_RECOVERY_CONSECUTIVE_PROBES", "3")
+)
+INCIDENT_REOPEN_WINDOW_SECONDS: int = int(
+    os.getenv("INCIDENT_REOPEN_WINDOW_SECONDS", "900")
+)
+
+NOTIFICATIONS_IN_APP_ENABLED: bool = (
+    os.getenv("NOTIFICATIONS_IN_APP_ENABLED", "true").lower() == "true"
+)
+NOTIFICATIONS_EMAIL_ENABLED: bool = (
+    os.getenv("NOTIFICATIONS_EMAIL_ENABLED", "false").lower() == "true"
+)
+SMTP_HOST: str = os.getenv("SMTP_HOST", "")
+SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "")
+SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+SMTP_SENDER: str = os.getenv("SMTP_SENDER", "aiops-alerts@example.com")
+SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+ALERT_EMAIL_RECIPIENTS: list[str] = [
+    r.strip() for r in os.getenv("ALERT_EMAIL_RECIPIENTS", "").split(",") if r.strip()
+]
+
+NOTIFICATIONS_SLACK_ENABLED: bool = (
+    os.getenv("NOTIFICATIONS_SLACK_ENABLED", "false").lower() == "true"
+)
+SLACK_WEBHOOK_URL: str = os.getenv("SLACK_WEBHOOK_URL", "")
+NOTIFICATION_MAX_RETRIES: int = int(os.getenv("NOTIFICATION_MAX_RETRIES", "3"))
+NOTIFICATION_RATE_LIMIT_PER_MIN: int = int(
+    os.getenv("NOTIFICATION_RATE_LIMIT_PER_MIN", "20")
+)
+
 # API Server defaults
 API_HOST: str = os.getenv("API_HOST", "127.0.0.1")
 API_PORT: int = int(os.getenv("API_PORT", "8000"))

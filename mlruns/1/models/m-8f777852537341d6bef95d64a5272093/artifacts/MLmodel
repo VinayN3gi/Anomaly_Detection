@@ -1,0 +1,24 @@
+artifact_path: file:///C:/Apps/Monitoring_System/AIOps-Cloud-Infrastructure-Anomaly-Detection/mlruns/1/models/m-8f777852537341d6bef95d64a5272093/artifacts
+flavors:
+  python_function:
+    env:
+      conda: conda.yaml
+      virtualenv: python_env.yaml
+    loader_module: mlflow.sklearn
+    model_path: model.skops
+    predict_fn: predict
+    python_version: 3.12.1
+  sklearn:
+    code: null
+    pickled_model: model.skops
+    serialization_format: skops
+    sklearn_version: 1.9.1
+    skops_trusted_types:
+    - sklearn.tree._tree.Tree
+mlflow_version: 3.18.0
+model_id: m-8f777852537341d6bef95d64a5272093
+model_size_bytes: 3351635
+model_uuid: m-8f777852537341d6bef95d64a5272093
+prompts: null
+run_id: 9d101dded68045b39628cfebe3fe4d01
+utc_time_created: '2026-11-29 11:25:15.447529'

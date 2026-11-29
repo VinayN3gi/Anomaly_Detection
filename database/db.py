@@ -291,6 +291,115 @@ CREATE TABLE IF NOT EXISTS evaluation_metrics (
 
 CREATE INDEX IF NOT EXISTS idx_evaluation_metrics_run
 ON evaluation_metrics(evaluation_run_id, fault_category);
+
+CREATE TABLE IF NOT EXISTS alert_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    description TEXT,
+    rule_type TEXT NOT NULL,
+    condition_config TEXT NOT NULL DEFAULT '{}',
+    severity TEXT NOT NULL DEFAULT 'MEDIUM',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    website_id INTEGER,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS incidents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_id TEXT UNIQUE NOT NULL,
+    website_id INTEGER NOT NULL,
+    alert_category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT,
+    severity TEXT NOT NULL DEFAULT 'MEDIUM',
+    status TEXT NOT NULL DEFAULT 'OPEN',
+    primary_detection_method TEXT NOT NULL,
+    affected_metrics TEXT NOT NULL DEFAULT '[]',
+    first_detected_at TEXT NOT NULL,
+    last_detected_at TEXT NOT NULL,
+    acknowledged_at TEXT,
+    resolved_at TEXT,
+    last_notified_at TEXT,
+    occurrence_count INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_incidents_site_cat_status
+ON incidents(website_id, alert_category, status);
+
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    website_id INTEGER NOT NULL,
+    incident_id INTEGER,
+    anomaly_detection_id INTEGER,
+    rule_id INTEGER,
+    window_start TEXT,
+    title TEXT NOT NULL,
+    description TEXT,
+    severity TEXT NOT NULL DEFAULT 'MEDIUM',
+    status TEXT NOT NULL DEFAULT 'CONFIRMED',
+    detection_method TEXT NOT NULL,
+    metric_details TEXT NOT NULL DEFAULT '{}',
+    contributing_observations TEXT NOT NULL DEFAULT '[]',
+    is_suppressed INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE,
+    FOREIGN KEY (incident_id) REFERENCES incidents(id) ON DELETE SET NULL,
+    FOREIGN KEY (anomaly_detection_id) REFERENCES anomaly_detections(id) ON DELETE CASCADE,
+    FOREIGN KEY (rule_id) REFERENCES alert_rules(id) ON DELETE SET NULL,
+    UNIQUE (website_id, anomaly_detection_id, rule_id)
+);
+
+CREATE TABLE IF NOT EXISTS incident_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    incident_id INTEGER NOT NULL,
+    event_type TEXT NOT NULL,
+    description TEXT,
+    event_metadata TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (incident_id) REFERENCES incidents(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_incident_events_incident
+ON incident_events(incident_id, created_at);
+
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert_id INTEGER,
+    incident_id INTEGER,
+    channel TEXT NOT NULL,
+    recipient TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    dedup_key TEXT UNIQUE,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    read_at TEXT,
+    sent_at TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (alert_id) REFERENCES alerts(id) ON DELETE CASCADE,
+    FOREIGN KEY (incident_id) REFERENCES incidents(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS notification_preferences (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    website_id INTEGER,
+    channel TEXT NOT NULL,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    min_severity TEXT NOT NULL DEFAULT 'LOW',
+    notify_on_recovery INTEGER NOT NULL DEFAULT 1,
+    cooldown_seconds INTEGER NOT NULL DEFAULT 300,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE,
+    UNIQUE (website_id, channel)
+);
 """
 
 

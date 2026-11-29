@@ -1,0 +1,119 @@
+{
+  "classification": {
+    "evaluated_observations": 20,
+    "tp": 10,
+    "tn": 10,
+    "fp": 0,
+    "fn": 0,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1_score": 1.0,
+    "accuracy": 1.0,
+    "specificity": 1.0,
+    "false_positive_rate": 0.0,
+    "false_negative_rate": 0.0,
+    "balanced_accuracy": 1.0,
+    "matthews_corrcoef": 1.0,
+    "per_class": {
+      "NORMAL": {
+        "support": 10,
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "ANOMALY": {
+        "support": 10,
+        "precision": 1.0,
+        "recall": 1.0
+      }
+    },
+    "missing_classes": [],
+    "undefined_metrics": []
+  },
+  "operational": {
+    "detection_delay": {
+      "total_events": 3,
+      "detected_events": 2,
+      "missed_events": 1,
+      "event_detection_rate": 0.666667,
+      "count": 2,
+      "mean_seconds": 60.0,
+      "median_seconds": 60.0,
+      "p95_seconds": 60.0,
+      "max_seconds": 60.0,
+      "by_fault_category": {
+        "HIGH_LATENCY": {
+          "total_events": 1,
+          "detected_events": 0,
+          "missed_events": 1,
+          "event_detection_rate": 0.0,
+          "count": 0,
+          "mean_seconds": null,
+          "median_seconds": null,
+          "p95_seconds": null,
+          "max_seconds": null
+        },
+        "HTTP_ERROR": {
+          "total_events": 1,
+          "detected_events": 1,
+          "missed_events": 0,
+          "event_detection_rate": 1.0,
+          "count": 1,
+          "mean_seconds": 60.0,
+          "median_seconds": 60.0,
+          "p95_seconds": 60.0,
+          "max_seconds": 60.0
+        },
+        "PERFORMANCE_DEGRADATION": {
+          "total_events": 1,
+          "detected_events": 1,
+          "missed_events": 0,
+          "event_detection_rate": 1.0,
+          "count": 1,
+          "mean_seconds": 60.0,
+          "median_seconds": 60.0,
+          "p95_seconds": 60.0,
+          "max_seconds": 60.0
+        }
+      }
+    },
+    "false_alerts": {
+      "total_false_positive_windows": 0,
+      "total_false_positive_incidents": 0,
+      "monitored_website_weeks": 0.001984,
+      "false_alerts_per_website_week": 0.0,
+      "average_false_alerts_per_week": 0.0,
+      "grouping_gap_seconds": 300
+    },
+    "coverage": {
+      "total_prediction_windows": 20,
+      "total_candidate_windows": 20,
+      "labeled_windows": 20,
+      "unlabeled_windows": 0,
+      "label_coverage": 1.0,
+      "evaluation_coverage": 1.0
+    },
+    "event_detection_rate": 0.666667,
+    "false_alerts_per_website_week": 0.0,
+    "median_detection_delay_seconds": 60.0,
+    "p95_detection_delay_seconds": 60.0,
+    "evaluation_coverage": 1.0
+  },
+  "metadata": {
+    "run_uuid": "eval_ewma_e04d878585",
+    "git_commit_hash": "0683e49",
+    "evaluation_mode": "causal_online",
+    "dataset_start": "2026-03-01T00:00:00+00:00",
+    "dataset_end": "2026-03-01T01:40:00+00:00",
+    "training_period": {
+      "start": "2026-03-01T00:00:00+00:00",
+      "end": "2026-03-01T01:00:00+00:00",
+      "count": 60
+    },
+    "evaluation_period": {
+      "start": "2026-03-01T01:20:00+00:00",
+      "end": "2026-03-01T01:40:00+00:00",
+      "count": 20
+    },
+    "selection_objective": 0.813333
+  }
+}
