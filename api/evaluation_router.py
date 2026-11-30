@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-import hmac
 import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 
-import config
 from evaluation.dataset_builder import build_evaluation_dataset
 from evaluation.detector_comparison import compare_detectors
 from evaluation.evaluation_repository import (
@@ -26,11 +24,27 @@ from evaluation.evaluation_schemas import (
 from evaluation.experiment_runner import ExperimentRunner
 from evaluation.mlflow_tracker import MLflowTracker
 from evaluation.report_generator import ReportGenerator
+from api.dependencies import (
+    get_auth_repository,
+    get_current_principal,
+    require_roles,
+    verify_website_access,
+)
+from api.auth_repository import AuthRepository
+from api.auth_security import AuthPrincipal
 
 logger = logging.getLogger("aiops.api.evaluation")
 
-evaluation_router = APIRouter(prefix="/api/evaluation", tags=["Model Evaluation"])
-mlflow_router = APIRouter(prefix="/api/mlflow", tags=["MLflow Tracking"])
+evaluation_router = APIRouter(
+    prefix="/api/evaluation",
+    tags=["Model Evaluation"],
+    dependencies=[Depends(get_current_principal)],
+)
+mlflow_router = APIRouter(
+    prefix="/api/mlflow",
+    tags=["MLflow Tracking"],
+    dependencies=[Depends(get_current_principal)],
+)
 
 _eval_repository: EvaluationRepository | None = None
 _eval_runner: ExperimentRunner | None = None
@@ -80,8 +94,6 @@ def get_report_generator() -> ReportGenerator:
     return _report_generator  # type: ignore[return-value]
 
 
-from api.dependencies import require_roles
-
 _require_eval_admin = require_roles("ADMIN", strict=True)
 
 
@@ -95,8 +107,12 @@ async def run_evaluation(
     payload: EvaluationRunRequest,
     runner: ExperimentRunner = Depends(get_eval_runner),
     repo: EvaluationRepository = Depends(get_eval_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Run evaluation on persisted predictions or chronological train/val/test split."""
+    if payload.website_id is not None:
+        await verify_website_access(payload.website_id, principal, auth_repo)
     mode = payload.mode.lower()
     if mode not in ("persisted", "chronological"):
         raise HTTPException(
@@ -227,8 +243,12 @@ async def get_detector_comparison(
     start_time: datetime | None = Query(default=None),
     end_time: datetime | None = Query(default=None),
     repo: EvaluationRepository = Depends(get_eval_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Compute live comparison table across all evaluated detection methods."""
+    if website_id is not None:
+        await verify_website_access(website_id, principal, auth_repo)
     inputs = await repo.load_evaluation_inputs(
         website_id=website_id,
         window_duration=window_duration,

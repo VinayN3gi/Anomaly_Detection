@@ -9,7 +9,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-import config
 from anomaly_detection.anomaly_repository import AnomalyRepository
 from anomaly_detection.anomaly_schemas import (
     AnomalyDetectionResponse,
@@ -26,11 +25,27 @@ from anomaly_detection.model_manager import (
     ModelManager,
 )
 from database.repository import WebsiteNotFoundError
+from api.dependencies import (
+    get_auth_repository,
+    get_current_principal,
+    require_roles,
+    verify_website_access,
+)
+from api.auth_repository import AuthRepository
+from api.auth_security import AuthPrincipal
 
 logger = logging.getLogger("aiops.api.anomalies")
 
-anomaly_router = APIRouter(prefix="/api/anomalies", tags=["Anomaly Detection"])
-model_router = APIRouter(prefix="/api/models", tags=["ML Models"])
+anomaly_router = APIRouter(
+    prefix="/api/anomalies",
+    tags=["Anomaly Detection"],
+    dependencies=[Depends(get_current_principal)],
+)
+model_router = APIRouter(
+    prefix="/api/models",
+    tags=["ML Models"],
+    dependencies=[Depends(get_current_principal)],
+)
 
 _anomaly_repository: AnomalyRepository | None = None
 _model_manager: ModelManager | None = None
@@ -69,8 +84,6 @@ def get_detection_engine() -> AnomalyDetectionEngine:
     return _detection_engine  # type: ignore[return-value]
 
 
-from api.dependencies import require_roles
-
 _require_anomaly_admin = require_roles("ADMIN", strict=True)
 
 
@@ -88,6 +101,8 @@ _require_anomaly_admin = require_roles("ADMIN", strict=True)
 async def run_anomaly_detection(
     payload: AnomalyDetectRequest,
     engine: AnomalyDetectionEngine = Depends(get_detection_engine),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Run multi-detector anomaly evaluation for one or all active websites."""
     if payload.strategy is not None and payload.strategy not in (
@@ -101,6 +116,7 @@ async def run_anomaly_detection(
         )
 
     if payload.website_id is not None:
+        await verify_website_access(payload.website_id, principal, auth_repo)
         try:
             res = await engine.detect_website(
                 website_id=payload.website_id,
@@ -224,9 +240,12 @@ async def get_website_anomalies(
     only_anomalies: bool | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=200),
     repo: AnomalyRepository = Depends(get_anomaly_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Return latest anomaly detections for a specific website."""
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         return await repo.get_website_latest_anomalies(
             website_id=website_id, limit=limit, only_anomalies=only_anomalies
         )
@@ -249,9 +268,12 @@ async def get_website_anomaly_history(
     limit: int = Query(default=200, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
     repo: AnomalyRepository = Depends(get_anomaly_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Return paginated historical anomaly records for a website."""
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         return await repo.get_anomalies_history(
             website_id=website_id,
             start_time=start_time,
@@ -281,9 +303,13 @@ async def get_website_anomaly_history(
 async def train_isolation_forest_model(
     payload: IsolationForestTrainRequest,
     manager: ModelManager = Depends(get_model_manager),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Train Isolation Forest chronologically without ground-truth label inputs."""
     try:
+        if payload.website_id is not None:
+            await verify_website_access(payload.website_id, principal, auth_repo)
         return await manager.train_and_register(
             website_id=payload.website_id,
             window_duration=payload.window_duration,

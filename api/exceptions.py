@@ -105,7 +105,9 @@ def register_exception_handlers(app: FastAPI) -> None:
     async def sqlalchemy_exception_handler(
         request: Request, exc: SQLAlchemyError
     ) -> JSONResponse:
-        logger.exception("Database error during %s %s", request.method, request.url.path)
+        logger.exception(
+            "Database error during %s %s", request.method, request.url.path
+        )
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content=build_error_body(

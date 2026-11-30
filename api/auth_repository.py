@@ -67,6 +67,7 @@ class AuthRepository:
     async def count_users(self) -> int:
         async with get_async_session(self.session_factory) as session:
             from sqlalchemy import func
+
             result = await session.execute(select(func.count()).select_from(User))
             return int(result.scalar_one())
 

@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-import hmac
 import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-import config
 from alerting.alert_repository import (
     AlertNotFoundError,
     AlertRepository,
@@ -37,14 +35,35 @@ from alerting.schemas import (
 from database.repository import WebsiteNotFoundError
 from notifications.base import NotificationPayload
 from notifications.notification_service import NotificationService
+from api.dependencies import (
+    get_auth_repository,
+    get_current_principal,
+    require_roles,
+    verify_website_access,
+)
+from api.auth_repository import AuthRepository
+from api.auth_security import AuthPrincipal
 
 logger = logging.getLogger("aiops.api.alerting")
 
-rules_router = APIRouter(prefix="/api/alert-rules", tags=["Alert Rules"])
-alerts_router = APIRouter(prefix="/api/alerts", tags=["Alerts"])
-incidents_router = APIRouter(prefix="/api/incidents", tags=["Incidents"])
-notifications_router = APIRouter(prefix="/api/notifications", tags=["Notifications"])
-alerting_router = APIRouter(prefix="/api/alerting", tags=["Alert Processing"])
+auth_dependency = [Depends(get_current_principal)]
+rules_router = APIRouter(
+    prefix="/api/alert-rules", tags=["Alert Rules"], dependencies=auth_dependency
+)
+alerts_router = APIRouter(
+    prefix="/api/alerts", tags=["Alerts"], dependencies=auth_dependency
+)
+incidents_router = APIRouter(
+    prefix="/api/incidents", tags=["Incidents"], dependencies=auth_dependency
+)
+notifications_router = APIRouter(
+    prefix="/api/notifications",
+    tags=["Notifications"],
+    dependencies=auth_dependency,
+)
+alerting_router = APIRouter(
+    prefix="/api/alerting", tags=["Alert Processing"], dependencies=auth_dependency
+)
 
 _alert_repository: AlertRepository | None = None
 _alert_pipeline: AlertProcessingPipeline | None = None
@@ -94,9 +113,7 @@ def get_notification_service() -> NotificationService:
     return _notification_service  # type: ignore[return-value]
 
 
-from api.dependencies import require_roles
-
-_require_alert_admin = require_roles("ADMIN", strict=True)
+_require_alert_admin = require_roles("ADMIN", "USER", strict=True)
 
 
 # ---------------------------------------------------------------------------
@@ -113,8 +130,12 @@ _require_alert_admin = require_roles("ADMIN", strict=True)
 async def create_alert_rule(
     payload: AlertRuleCreate,
     repo: AlertRepository = Depends(get_alert_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     try:
+        if payload.website_id is not None:
+            await verify_website_access(payload.website_id, principal, auth_repo)
         validate_rule_config(
             payload.rule_type, payload.severity, payload.condition_config
         )
@@ -215,8 +236,11 @@ async def get_website_alerts(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     repo: AlertRepository = Depends(get_alert_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         await repo.get_website_or_raise(website_id)
         return await repo.list_alerts(website_id=website_id, limit=limit, offset=offset)
     except WebsiteNotFoundError as exc:
@@ -233,7 +257,11 @@ async def list_alerts(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     repo: AlertRepository = Depends(get_alert_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
+    if website_id is not None:
+        await verify_website_access(website_id, principal, auth_repo)
     return await repo.list_alerts(
         website_id=website_id,
         severity=severity,
@@ -266,7 +294,11 @@ async def list_active_incidents(
     website_id: int | None = Query(default=None),
     limit: int = Query(default=100, ge=1, le=500),
     repo: AlertRepository = Depends(get_alert_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
+    if website_id is not None:
+        await verify_website_access(website_id, principal, auth_repo)
     return await repo.list_incidents(
         website_id=website_id, active_only=True, limit=limit
     )
@@ -280,7 +312,11 @@ async def list_incidents(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     repo: AlertRepository = Depends(get_alert_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
+    if website_id is not None:
+        await verify_website_access(website_id, principal, auth_repo)
     return await repo.list_incidents(
         website_id=website_id,
         status=status_filter,
@@ -434,8 +470,12 @@ async def test_notification_channel(
 async def trigger_alert_processing(
     payload: AlertingProcessRequest,
     pipeline: AlertProcessingPipeline = Depends(get_alert_pipeline),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     try:
+        if payload.website_id is not None:
+            await verify_website_access(payload.website_id, principal, auth_repo)
         res = await pipeline.process_detections(
             website_id=payload.website_id,
             window_duration=payload.window_duration,

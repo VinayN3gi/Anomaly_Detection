@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hmac
-from typing import Callable
+from typing import Any, Callable
 
 from fastapi import Depends, Header, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -110,9 +110,12 @@ async def _resolve_principal(
 
     if x_chaos_token:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=(
+                status.HTTP_403_FORBIDDEN
+                if strict
+                else status.HTTP_401_UNAUTHORIZED
+            ),
             detail="Invalid authentication token.",
-            headers={"WWW-Authenticate": "Bearer"},
         )
 
     if strict or config.AUTH_REQUIRED:

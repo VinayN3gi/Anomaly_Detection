@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, status
+from sqlalchemy import text
 
 import config
 from database.db import get_db
@@ -29,10 +30,20 @@ async def liveness_probe() -> dict[str, Any]:
 )
 async def readiness_probe() -> dict[str, Any]:
     try:
-        from api.app import service
+        if config.DATABASE_URL.startswith(("postgresql://", "postgresql+asyncpg://")):
+            from database.connection import create_async_db_engine
 
-        with get_db(service.db_path) as conn:
-            conn.execute("SELECT 1;")
+            engine = create_async_db_engine(config.DATABASE_URL)
+            try:
+                async with engine.connect() as conn:
+                    await conn.execute(text("SELECT 1"))
+            finally:
+                await engine.dispose()
+        else:
+            from api.app import service
+
+            with get_db(service.db_path) as conn:
+                conn.execute("SELECT 1;")
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -63,22 +74,36 @@ async def component_health() -> dict[str, Any]:
 
     # 1. Required: Database
     try:
-        with get_db(service.db_path) as conn:
-            conn.execute("SELECT 1;")
+        if config.DATABASE_URL.startswith(("postgresql://", "postgresql+asyncpg://")):
+            from database.connection import create_async_db_engine
+
+            engine = create_async_db_engine(config.DATABASE_URL)
+            try:
+                async with engine.connect() as conn:
+                    await conn.execute(text("SELECT 1"))
+            finally:
+                await engine.dispose()
+        else:
+            with get_db(service.db_path) as conn:
+                conn.execute("SELECT 1;")
         components["database"] = {"status": "healthy", "required": True}
     except Exception:
         components["database"] = {"status": "unhealthy", "required": True}
 
     # 2. Optional: TimescaleDB
     ts_status = "unavailable"
-    if config.DATABASE_URL.startswith("postgresql"):
-        ts_status = "configured"
+    if config.DATABASE_URL.startswith(("postgresql://", "postgresql+asyncpg://")):
+        ts_status = (
+            "healthy"
+            if components["database"]["status"] == "healthy"
+            else "unavailable"
+        )
     components["timescaledb"] = {
         "status": ts_status,
         "required": False,
-        "dialect": "postgresql"
-        if config.DATABASE_URL.startswith("postgresql")
-        else "sqlite",
+        "dialect": (
+            "postgresql" if config.DATABASE_URL.startswith("postgresql") else "sqlite"
+        ),
     }
 
     # 3. Scheduler
@@ -111,16 +136,22 @@ async def component_health() -> dict[str, Any]:
     components["mlflow"] = {"status": mlflow_status, "required": False}
 
     # 6. Notification subsystem (do not claim external channels healthy unless configured)
-    notification_status = "configured" if (
-        config.NOTIFICATIONS_IN_APP_ENABLED
-        or config.NOTIFICATIONS_EMAIL_ENABLED
-        or config.NOTIFICATIONS_SLACK_ENABLED
-    ) else "disabled"
+    notification_status = (
+        "configured"
+        if (
+            config.NOTIFICATIONS_IN_APP_ENABLED
+            or config.NOTIFICATIONS_EMAIL_ENABLED
+            or config.NOTIFICATIONS_SLACK_ENABLED
+        )
+        else "disabled"
+    )
     components["notifications"] = {
         "status": notification_status,
         "required": False,
         "in_app_enabled": config.NOTIFICATIONS_IN_APP_ENABLED,
-        "email_configured": bool(config.NOTIFICATIONS_EMAIL_ENABLED and config.SMTP_HOST),
+        "email_configured": bool(
+            config.NOTIFICATIONS_EMAIL_ENABLED and config.SMTP_HOST
+        ),
         "slack_configured": bool(
             config.NOTIFICATIONS_SLACK_ENABLED
             and config.SLACK_WEBHOOK_URL.startswith("https://")
@@ -139,11 +170,7 @@ async def component_health() -> dict[str, Any]:
         "scheduler_enabled": config.ANOMALY_DETECTION_SCHEDULER_ENABLED,
     }
 
-    overall = (
-        "healthy"
-        if components["database"]["status"] == "healthy"
-        else "degraded"
-    )
+    overall = "healthy" if components["database"]["status"] == "healthy" else "degraded"
     return {
         "status": overall,
         "timestamp": datetime.now(timezone.utc).isoformat(),

@@ -21,7 +21,6 @@ Tests cover:
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -182,7 +181,7 @@ class TestLogin:
 class TestTokenValidation:
     def test_expired_token_rejected(self, client: TestClient) -> None:
         _register(client)
-        r = _login(client)
+        _login(client)
         # Craft an expired token manually
         expired_token = create_jwt_token(
             subject_user_id=99999,

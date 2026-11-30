@@ -389,6 +389,14 @@ Send the access token with `Authorization: Bearer <access-token>`. Use `/api/v1/
 
 Set `AUTH_REQUIRED=true` in production. Configure `JWT_SECRET_KEY`, token lifetimes, CORS origins, body limits, and per-endpoint rate limits using `.env.example` as the template.
 
+Database migrations:
+
+```bash
+alembic upgrade head
+```
+
+Docker Compose requires strong environment values for `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, and `GRAFANA_ADMIN_PASSWORD`. The API container runs `alembic upgrade head` before starting Uvicorn.
+
 The built-in rate limiter is process-local. Multi-worker deployments require a shared Redis-style backend for globally consistent limits.
 
 ### Health and Error Responses

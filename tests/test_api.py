@@ -41,11 +41,13 @@ def setup_test_api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         resolved_ip="93.184.216.34",
         error_message=None,
     )
+
+    async def mock_check(*args, **kwargs):
+        return mock_result
+
     monkeypatch.setattr(
-        "monitoring.engine.check_website_async",
-        lambda *args, **kwargs: pytest.importorskip("asyncio").sleep(
-            0, result=mock_result
-        ),
+        "services.website_service.check_website_async",
+        mock_check,
     )
 
 

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-import hmac
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 import config
 from chaos.engine import ChaosEngine
@@ -26,6 +25,14 @@ from models.chaos_schemas import (
     ProbeClassificationResponse,
 )
 from monitoring.security import SecurityValidationError
+from api.dependencies import (
+    get_auth_repository,
+    get_current_principal,
+    get_strict_principal,
+    verify_website_access,
+)
+from api.auth_repository import AuthRepository
+from api.auth_security import AuthPrincipal
 
 logger = logging.getLogger("aiops.api.chaos")
 
@@ -50,8 +57,7 @@ def get_chaos_engine() -> ChaosEngine:
 
 
 async def require_chaos_admin(
-    x_chaos_token: str | None = Header(default=None),
-    authorization: str | None = Header(default=None),
+    principal: AuthPrincipal = Depends(get_strict_principal),
 ) -> None:
     """Authenticate and authorize chaos experiment control requests."""
     if not config.CHAOS_ENABLED:
@@ -59,39 +65,11 @@ async def require_chaos_admin(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Chaos engineering control is disabled in this environment.",
         )
-
-    token = x_chaos_token
-    if not token and authorization and authorization.lower().startswith("bearer "):
-        token = authorization[7:].strip()
-
-    if not token:
+    if principal.role.upper() != "ADMIN":
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required: provide X-Chaos-Token or Bearer token.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Forbidden: ADMIN role required for chaos engineering.",
         )
-
-    if hmac.compare_digest(token, config.CHAOS_API_TOKEN):
-        return
-
-    # Also support Phase 9 ADMIN JWT Bearer tokens
-    if authorization and authorization.lower().startswith("bearer "):
-        from api.auth_security import TokenValidationError, decode_jwt_token
-
-        try:
-            claims = decode_jwt_token(token, expected_type="access")
-            if str(claims.get("role", "")).upper() != "ADMIN":
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Forbidden: ADMIN role required for chaos engineering.",
-                )
-            return
-        except TokenValidationError:
-            pass
-
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Forbidden: invalid chaos engineering authorization token.",
-    )
 
 
 @router.get(
@@ -114,8 +92,12 @@ async def get_scenarios() -> list[dict[str, str]]:
 async def create_experiment(
     payload: ChaosExperimentCreate,
     engine: ChaosEngine = Depends(get_chaos_engine),
+    principal: AuthPrincipal = Depends(get_strict_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Create a chaos experiment targeting an allowlisted controlled test service."""
+    if payload.website_id is not None:
+        await verify_website_access(payload.website_id, principal, auth_repo)
     fault_specs: list[dict[str, Any]]
     exp_name = payload.name
     exp_desc = payload.description
@@ -185,8 +167,12 @@ async def list_experiments(
     limit: int = Query(100, ge=1, le=500),
     offset: int = Query(0, ge=0),
     engine: ChaosEngine = Depends(get_chaos_engine),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """List scheduled, running, completed, and cancelled chaos experiments."""
+    if website_id is not None:
+        await verify_website_access(website_id, principal, auth_repo)
     exps = await engine.repository.list_experiments(
         status=status_filter, website_id=website_id, limit=limit, offset=offset
     )
@@ -361,8 +347,11 @@ async def get_website_labels(
     include_normal: bool = Query(True),
     limit: int = Query(500, ge=1, le=2000),
     engine: ChaosEngine = Depends(get_chaos_engine),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Retrieve ground-truth chaos labels scoped to a specific website and time range."""
+    await verify_website_access(website_id, principal, auth_repo)
     events = await engine.repository.get_ground_truth_labels(
         website_id=website_id,
         start_time=start_time,
@@ -383,8 +372,11 @@ async def classify_website_probe(
     website_id: int,
     timestamp: datetime = Query(..., description="UTC probe timestamp to evaluate."),
     engine: ChaosEngine = Depends(get_chaos_engine),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Determine whether a probe timestamp falls within an active anomalous fault."""
+    await verify_website_access(website_id, principal, auth_repo)
     return await engine.repository.classify_probe_timestamp(
         website_id=website_id, probe_timestamp=timestamp
     )
@@ -401,8 +393,11 @@ async def get_labeled_dataset(
     end_time: datetime | None = Query(None),
     limit: int = Query(1000, ge=1, le=5000),
     engine: ChaosEngine = Depends(get_chaos_engine),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> list[dict[str, Any]]:
     """Join stored monitoring_results probes with chaos_events ground-truth intervals."""
+    await verify_website_access(website_id, principal, auth_repo)
     return await engine.repository.get_labeled_monitoring_results(
         website_id=website_id,
         start_time=start_time,

@@ -70,6 +70,8 @@ def create_jwt_token(
     **legacy_kwargs: Any,
 ) -> tuple[str, str, datetime]:
     """Create a signed HS256 JWT token, returning (token, jti, expires_at)."""
+    if config.JWT_ALGORITHM.upper() != "HS256":
+        raise ValueError("JWT_ALGORITHM must be HS256.")
     if subject is None:
         subject = legacy_kwargs.pop("username", None)
     if user_id is None:

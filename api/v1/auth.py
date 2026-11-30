@@ -78,7 +78,9 @@ class UserUpdateRequest(BaseModel):
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Register a new platform user (default role: USER)",
-    dependencies=[Depends(rate_limit_dependency("auth_register", "RATE_LIMIT_REGISTER_PER_MIN"))],
+    dependencies=[
+        Depends(rate_limit_dependency("auth_register", "RATE_LIMIT_REGISTER_PER_MIN"))
+    ],
 )
 async def register_user(
     payload: UserRegisterRequest,
@@ -114,7 +116,9 @@ async def register_user(
     "/login",
     response_model=TokenResponse,
     summary="Authenticate user and issue JWT access + refresh tokens",
-    dependencies=[Depends(rate_limit_dependency("auth_login", "RATE_LIMIT_LOGIN_PER_MIN"))],
+    dependencies=[
+        Depends(rate_limit_dependency("auth_login", "RATE_LIMIT_LOGIN_PER_MIN"))
+    ],
 )
 async def login_user(
     payload: UserLoginRequest,

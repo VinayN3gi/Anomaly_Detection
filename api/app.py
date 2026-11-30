@@ -12,7 +12,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import Any, AsyncGenerator
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 
 import config
@@ -38,17 +38,20 @@ from api.evaluation_router import (
 )
 from api.exceptions import register_exception_handlers
 from api.feature_router import router as feature_router, set_feature_repository
-from api.middleware import SecurityAndObservabilityMiddleware, install_request_id_log_filter
+from api.middleware import (
+    SecurityAndObservabilityMiddleware,
+    install_request_id_log_filter,
+)
 from api.rate_limit import rate_limiter
 from api.auth_security import AuthPrincipal
 from api.dependencies import (
     get_auth_repository,
     get_current_principal,
+    rate_limit_dependency,
     require_roles,
     set_auth_repository,
     verify_website_access,
 )
-from api.auth_repository import AuthRepository
 from api.v1.router import v1_router
 from alerting.alert_repository import AlertRepository
 from alerting.alert_service import AlertProcessingPipeline
@@ -209,25 +212,52 @@ app = FastAPI(
         "Secured with JWT authentication and role-based access control."
     ),
     openapi_tags=[
-        {"name": "Authentication", "description": "JWT auth: register, login, refresh, logout"},
-        {"name": "User Management", "description": "Admin-only user CRUD and role assignment"},
-        {"name": "Health & Readiness", "description": "Liveness, readiness, and component health"},
+        {
+            "name": "Authentication",
+            "description": "JWT auth: register, login, refresh, logout",
+        },
+        {
+            "name": "User Management",
+            "description": "Admin-only user CRUD and role assignment",
+        },
+        {
+            "name": "Health & Readiness",
+            "description": "Liveness, readiness, and component health",
+        },
         {"name": "Websites", "description": "Website registry and configuration"},
         {"name": "Monitoring", "description": "On-demand probes and metric history"},
-        {"name": "Feature Engineering", "description": "Phase 5 feature extraction pipeline"},
+        {
+            "name": "Feature Engineering",
+            "description": "Phase 5 feature extraction pipeline",
+        },
         {
             "name": "Anomaly Detection",
             "description": "Phase 6 ML anomaly detection (IF, Z-score, EWMA, STL, CUSUM)",
         },
         {"name": "ML Models", "description": "Phase 6 model training and management"},
-        {"name": "Model Evaluation", "description": "Phase 7 detector evaluation and comparison"},
-        {"name": "MLflow Tracking", "description": "Phase 7 experiment and run tracking"},
-        {"name": "Alert Rules", "description": "Phase 8 configurable alert rule engine"},
+        {
+            "name": "Model Evaluation",
+            "description": "Phase 7 detector evaluation and comparison",
+        },
+        {
+            "name": "MLflow Tracking",
+            "description": "Phase 7 experiment and run tracking",
+        },
+        {
+            "name": "Alert Rules",
+            "description": "Phase 8 configurable alert rule engine",
+        },
         {"name": "Alerts", "description": "Phase 8 confirmed alert management"},
         {"name": "Incidents", "description": "Phase 8 incident lifecycle management"},
-        {"name": "Notifications", "description": "Phase 8 notification channels and delivery"},
+        {
+            "name": "Notifications",
+            "description": "Phase 8 notification channels and delivery",
+        },
         {"name": "Alerting Engine", "description": "Phase 8 alerting pipeline control"},
-        {"name": "Chaos Engineering", "description": "Phase 4 controlled fault injection"},
+        {
+            "name": "Chaos Engineering",
+            "description": "Phase 4 controlled fault injection",
+        },
         {"name": "Health", "description": "Legacy health check"},
     ],
     lifespan=lifespan,
@@ -290,6 +320,10 @@ async def health_check() -> dict[str, str]:
     response_model=WebsiteResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["Websites"],
+    dependencies=[
+        Depends(require_roles("ADMIN", "USER")),
+        Depends(rate_limit_dependency("website_register", "RATE_LIMIT_WRITE_PER_MIN")),
+    ],
 )
 async def register_website(
     payload: WebsiteCreate,
@@ -366,6 +400,9 @@ async def get_website(
     "/api/v1/websites/{website_id}",
     response_model=WebsiteResponse,
     tags=["Websites"],
+    dependencies=[
+        Depends(rate_limit_dependency("website_write", "RATE_LIMIT_WRITE_PER_MIN"))
+    ],
 )
 async def update_website(
     website_id: int,
@@ -393,6 +430,9 @@ async def update_website(
     "/api/v1/websites/{website_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     tags=["Websites"],
+    dependencies=[
+        Depends(rate_limit_dependency("website_write", "RATE_LIMIT_WRITE_PER_MIN"))
+    ],
 )
 async def delete_website(
     website_id: int,
@@ -414,6 +454,9 @@ async def delete_website(
     "/api/v1/websites/{website_id}/check",
     response_model=CheckResultResponse,
     tags=["Monitoring"],
+    dependencies=[
+        Depends(rate_limit_dependency("website_check", "RATE_LIMIT_WRITE_PER_MIN"))
+    ],
 )
 async def trigger_manual_check(
     website_id: int,

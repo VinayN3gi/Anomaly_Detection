@@ -8,7 +8,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-import config
 from database.feature_repository import FeatureRepository
 from database.repository import WebsiteNotFoundError
 from feature_engineering.feature_pipeline import FeaturePipeline
@@ -19,10 +18,22 @@ from models.feature_schemas import (
     FeatureStatisticsResponse,
     WebsiteProcessSummary,
 )
+from api.dependencies import (
+    get_auth_repository,
+    get_current_principal,
+    require_roles,
+    verify_website_access,
+)
+from api.auth_repository import AuthRepository
+from api.auth_security import AuthPrincipal
 
 logger = logging.getLogger("aiops.api.features")
 
-router = APIRouter(prefix="/api/features", tags=["Feature Engineering"])
+router = APIRouter(
+    prefix="/api/features",
+    tags=["Feature Engineering"],
+    dependencies=[Depends(get_current_principal)],
+)
 
 # Shared singleton — overridden in tests via set_feature_repository()
 _feature_repository: FeatureRepository | None = None
@@ -42,9 +53,7 @@ def get_feature_repository() -> FeatureRepository:
     return _feature_repository
 
 
-from api.dependencies import require_roles
-
-_require_feature_admin = require_roles("ADMIN", strict=True)
+_require_feature_admin = require_roles("ADMIN", "USER", strict=True)
 
 
 def _orm_to_response(row: Any) -> FeatureRecordResponse:
@@ -128,11 +137,14 @@ async def get_website_features(
     ),
     limit: int = Query(default=10, ge=1, le=200, description="Max records to return."),
     repo: FeatureRepository = Depends(get_feature_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Return the most recent engineered feature windows for a specific website."""
     from database.repository import WebsiteNotFoundError
 
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         rows = await repo.get_website_latest_features(
             website_id=website_id,
             window_duration=window_duration,
@@ -173,11 +185,14 @@ async def get_website_feature_history(
     limit: int = Query(default=200, ge=1, le=1000, description="Max records per page."),
     offset: int = Query(default=0, ge=0, description="Pagination offset."),
     repo: FeatureRepository = Depends(get_feature_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Return paginated historical feature windows for a specific website."""
     from database.repository import WebsiteNotFoundError
 
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         rows = await repo.get_features_history(
             website_id=website_id,
             window_duration=window_duration,
@@ -208,12 +223,21 @@ async def get_website_feature_history(
 async def trigger_feature_processing(
     payload: FeatureProcessRequest,
     repo: FeatureRepository = Depends(get_feature_repository),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """
     Run the feature engineering pipeline for one or all active websites.
 
     Requires `X-Chaos-Token` or `Authorization: Bearer <token>` header.
     """
+    if payload.website_id is not None:
+        await verify_website_access(payload.website_id, principal, auth_repo)
+    elif principal.role.upper() != "ADMIN":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators may process features across all websites.",
+        )
     pipeline = FeaturePipeline(repository=repo)
     window_durations = (
         tuple(payload.window_durations) if payload.window_durations else None
