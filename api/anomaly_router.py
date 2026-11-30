@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from datetime import datetime
-import hmac
 import logging
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 import config
 from anomaly_detection.anomaly_repository import AnomalyRepository
@@ -70,30 +69,9 @@ def get_detection_engine() -> AnomalyDetectionEngine:
     return _detection_engine  # type: ignore[return-value]
 
 
-def _require_anomaly_admin(
-    x_chaos_token: str | None = Header(default=None),
-    authorization: str | None = Header(default=None),
-) -> None:
-    """Authenticate anomaly detection and model training control requests."""
-    expected = config.CHAOS_API_TOKEN
-    candidates: list[str] = []
-    if x_chaos_token:
-        candidates.append(x_chaos_token.strip())
-    if authorization:
-        auth = authorization.strip()
-        if auth.lower().startswith("bearer "):
-            candidates.append(auth[7:].strip())
-        else:
-            candidates.append(auth)
+from api.dependencies import require_roles
 
-    for candidate in candidates:
-        if hmac.compare_digest(candidate, expected):
-            return
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Missing or invalid authentication token.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+_require_anomaly_admin = require_roles("ADMIN", strict=True)
 
 
 # ---------------------------------------------------------------------------

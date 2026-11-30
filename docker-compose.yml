@@ -29,6 +29,10 @@ services:
       - CHAOS_ALLOWED_HOSTS=chaos-target,chaos-target-proxy,toxiproxy
       - TOXIPROXY_ENABLED=${TOXIPROXY_ENABLED:-false}
       - TOXIPROXY_API_URL=http://toxiproxy:8474
+      - AUTH_REQUIRED=${AUTH_REQUIRED:-true}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY must be set in environment}
+      - SCHEDULER_ENABLED=${SCHEDULER_ENABLED:-true}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     volumes:
       - app_data:/app/data
       - app_logs:/app/logs

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import secrets
 
 # Project metadata
 PROJECT_NAME: str = "AIOps - Website Monitoring & Anomaly Detection Platform"
@@ -239,6 +240,35 @@ NOTIFICATION_MAX_RETRIES: int = int(os.getenv("NOTIFICATION_MAX_RETRIES", "3"))
 NOTIFICATION_RATE_LIMIT_PER_MIN: int = int(
     os.getenv("NOTIFICATION_RATE_LIMIT_PER_MIN", "20")
 )
+
+# Phase 9: API Hardening, JWT Authentication, RBAC & Rate Limiting
+AUTH_REQUIRED: bool = os.getenv("AUTH_REQUIRED", "false").lower() == "true"
+JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(32)
+JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
+    os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+)
+JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = int(
+    os.getenv("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "7")
+)
+CORS_ALLOWED_ORIGINS: list[str] = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ALLOWED_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000,http://127.0.0.1:8000",
+    ).split(",")
+    if origin.strip()
+]
+MAX_REQUEST_BODY_BYTES: int = int(os.getenv("MAX_REQUEST_BODY_BYTES", "1048576"))
+RATE_LIMIT_ENABLED: bool = os.getenv("RATE_LIMIT_ENABLED", "true").lower() == "true"
+RATE_LIMIT_LOGIN_PER_MIN: int = int(os.getenv("RATE_LIMIT_LOGIN_PER_MIN", "10"))
+RATE_LIMIT_REGISTER_PER_MIN: int = int(
+    os.getenv("RATE_LIMIT_REGISTER_PER_MIN", "5")
+)
+RATE_LIMIT_WRITE_PER_MIN: int = int(os.getenv("RATE_LIMIT_WRITE_PER_MIN", "30"))
+RATE_LIMIT_READ_PER_MIN: int = int(os.getenv("RATE_LIMIT_READ_PER_MIN", "120"))
+RATE_LIMIT_HEAVY_PER_MIN: int = int(os.getenv("RATE_LIMIT_HEAVY_PER_MIN", "10"))
+SCHEDULER_ENABLED: bool = os.getenv("SCHEDULER_ENABLED", "true").lower() == "true"
 
 # API Server defaults
 API_HOST: str = os.getenv("API_HOST", "127.0.0.1")

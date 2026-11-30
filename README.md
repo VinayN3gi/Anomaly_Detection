@@ -361,6 +361,57 @@ docker compose up -d --build
 
 ---
 
+## Phase 9 API Security
+
+The public API is available under `/api/v1`. Interactive OpenAPI documentation is served at `/docs`.
+
+### Authentication
+
+The first registered account is bootstrapped as `ADMIN`; later public registrations receive `USER`. Users can be promoted or disabled by an admin.
+
+```bash
+# Register
+curl -X POST "http://127.0.0.1:8000/api/v1/auth/register" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"<admin>","email":"<admin>@example.com","password":"<secure-password>"}'
+
+# Login
+curl -X POST "http://127.0.0.1:8000/api/v1/auth/login" \
+  -H "Content-Type: application/json" \
+  -d '{"username":"<admin>","password":"<secure-password>"}'
+```
+
+Send the access token with `Authorization: Bearer <access-token>`. Use `/api/v1/auth/refresh` to exchange a refresh token and `/api/v1/auth/logout` to revoke the current access token.
+
+- `ADMIN`: manage users, websites, alert rules, incidents, notifications, model training, evaluations, and chaos experiments.
+- `USER`: manage owned websites and permitted operational actions.
+- `VIEWER`: read-only access to permitted monitoring data.
+
+Set `AUTH_REQUIRED=true` in production. Configure `JWT_SECRET_KEY`, token lifetimes, CORS origins, body limits, and per-endpoint rate limits using `.env.example` as the template.
+
+The built-in rate limiter is process-local. Multi-worker deployments require a shared Redis-style backend for globally consistent limits.
+
+### Health and Error Responses
+
+- `GET /api/v1/health/live`: process liveness.
+- `GET /api/v1/health/ready`: database readiness.
+- `GET /api/v1/health/components`: dependency component status.
+
+API failures use a consistent envelope:
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "RESOURCE_NOT_FOUND",
+    "message": "The requested resource was not found",
+    "details": null
+  }
+}
+```
+
+---
+
 ## 7. REST API Reference
 
 | Method | Endpoint | Description |

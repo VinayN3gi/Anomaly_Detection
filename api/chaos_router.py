@@ -49,7 +49,7 @@ def get_chaos_engine() -> ChaosEngine:
     return _chaos_engine
 
 
-def require_chaos_admin(
+async def require_chaos_admin(
     x_chaos_token: str | None = Header(default=None),
     authorization: str | None = Header(default=None),
 ) -> None:
@@ -70,11 +70,28 @@ def require_chaos_admin(
             detail="Authentication required: provide X-Chaos-Token or Bearer token.",
         )
 
-    if not hmac.compare_digest(token, config.CHAOS_API_TOKEN):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: invalid chaos engineering authorization token.",
-        )
+    if hmac.compare_digest(token, config.CHAOS_API_TOKEN):
+        return
+
+    # Also support Phase 9 ADMIN JWT Bearer tokens
+    if authorization and authorization.lower().startswith("bearer "):
+        from api.auth_security import TokenValidationError, decode_jwt_token
+
+        try:
+            claims = decode_jwt_token(token, expected_type="access")
+            if str(claims.get("role", "")).upper() != "ADMIN":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Forbidden: ADMIN role required for chaos engineering.",
+                )
+            return
+        except TokenValidationError:
+            pass
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Forbidden: invalid chaos engineering authorization token.",
+    )
 
 
 @router.get(

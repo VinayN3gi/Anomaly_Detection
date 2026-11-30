@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS websites (
     name TEXT,
     check_interval INTEGER NOT NULL DEFAULT 60,
     is_active INTEGER NOT NULL DEFAULT 1,
+    owner_id INTEGER,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -399,6 +400,41 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
     updated_at TEXT NOT NULL,
     FOREIGN KEY (website_id) REFERENCES websites(id) ON DELETE CASCADE,
     UNIQUE (website_id, channel)
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    email TEXT UNIQUE NOT NULL,
+    hashed_password TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'USER',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS revoked_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    jti TEXT UNIQUE NOT NULL,
+    token_type TEXT NOT NULL DEFAULT 'access',
+    user_id INTEGER,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id TEXT,
+    user_id INTEGER,
+    action TEXT NOT NULL,
+    resource_type TEXT NOT NULL,
+    resource_id TEXT,
+    status_code INTEGER NOT NULL DEFAULT 200,
+    ip_address TEXT,
+    details TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 """
 

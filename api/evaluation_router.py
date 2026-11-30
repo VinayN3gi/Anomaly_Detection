@@ -7,7 +7,7 @@ import hmac
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 
 import config
@@ -80,30 +80,9 @@ def get_report_generator() -> ReportGenerator:
     return _report_generator  # type: ignore[return-value]
 
 
-def _require_eval_admin(
-    x_chaos_token: str | None = Header(default=None),
-    authorization: str | None = Header(default=None),
-) -> None:
-    """Authenticate evaluation execution requests."""
-    expected = config.CHAOS_API_TOKEN
-    candidates: list[str] = []
-    if x_chaos_token:
-        candidates.append(x_chaos_token.strip())
-    if authorization:
-        auth = authorization.strip()
-        if auth.lower().startswith("bearer "):
-            candidates.append(auth[7:].strip())
-        else:
-            candidates.append(auth)
+from api.dependencies import require_roles
 
-    for candidate in candidates:
-        if hmac.compare_digest(candidate, expected):
-            return
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Missing or invalid authentication token.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+_require_eval_admin = require_roles("ADMIN", strict=True)
 
 
 @evaluation_router.post(

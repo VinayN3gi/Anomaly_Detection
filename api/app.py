@@ -2,17 +2,18 @@
 
 Provides endpoints for registering websites, querying telemetry metrics,
 retrieving uptime statistics, and triggering on-demand performance probes.
+
+Phase 9: Hardened with JWT authentication, RBAC, rate limiting, versioned API,
+centralized middleware, error envelopes, and health endpoints.
 """
 
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-import time
 from typing import Any, AsyncGenerator
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 
 import config
 from api.alerting_router import (
@@ -28,13 +29,27 @@ from api.anomaly_router import (
     model_router,
     set_anomaly_components,
 )
+from api.auth_repository import AuthRepository
 from api.chaos_router import router as chaos_router, set_chaos_engine
 from api.evaluation_router import (
     evaluation_router,
     mlflow_router,
     set_evaluation_components,
 )
+from api.exceptions import register_exception_handlers
 from api.feature_router import router as feature_router, set_feature_repository
+from api.middleware import SecurityAndObservabilityMiddleware, install_request_id_log_filter
+from api.rate_limit import rate_limiter
+from api.auth_security import AuthPrincipal
+from api.dependencies import (
+    get_auth_repository,
+    get_current_principal,
+    require_roles,
+    set_auth_repository,
+    verify_website_access,
+)
+from api.auth_repository import AuthRepository
+from api.v1.router import v1_router
 from alerting.alert_repository import AlertRepository
 from alerting.alert_service import AlertProcessingPipeline
 from anomaly_detection.anomaly_repository import AnomalyRepository
@@ -65,9 +80,10 @@ from services.website_service import (
     WebsiteService,
 )
 
-# Initialize structured logging
+# Initialize structured logging and request-ID filter
 setup_logging(default_level=config.LOG_LEVEL, log_format=config.LOG_FORMAT)
 logger = get_logger("aiops.api")
+install_request_id_log_filter()
 
 # Shared global service and scheduler instances
 service = WebsiteService()
@@ -115,6 +131,7 @@ alerting_scheduler = AlertingScheduler(
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifecycle management for database and background schedulers."""
+    rate_limiter.reset()
     logger.info("Initializing %s v%s...", config.PROJECT_NAME, config.PROJECT_VERSION)
     init_db(db_path=service.db_path)
     config.ensure_directories_exist()
@@ -126,12 +143,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         active_anomaly_repo = AnomalyRepository(db_url_or_path=service.db_path)
         active_eval_repo = EvaluationRepository(db_url_or_path=service.db_path)
         active_alert_repo = AlertRepository(db_url_or_path=service.db_path)
+        active_auth_repo = AuthRepository(db_url_or_path=service.db_path)
     else:
         chaos_engine.repository = ChaosRepository()
         active_feature_repo = FeatureRepository()
         active_anomaly_repo = AnomalyRepository()
         active_eval_repo = EvaluationRepository()
         active_alert_repo = AlertRepository()
+        active_auth_repo = AuthRepository()
+
+    set_auth_repository(active_auth_repo)
 
     set_feature_repository(active_feature_repo)
     feature_scheduler.pipeline.repository = active_feature_repo
@@ -172,6 +193,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         await active_eval_repo.engine.dispose()
     if active_alert_repo.engine is not None:
         await active_alert_repo.engine.dispose()
+    if active_auth_repo.engine is not None:
+        await active_auth_repo.engine.dispose()
     await scheduler.stop()
     logger.info("Platform shutdown complete.")
 
@@ -180,21 +203,56 @@ app = FastAPI(
     title=config.PROJECT_NAME,
     version=config.PROJECT_VERSION,
     description=(
-        "Universal Website Monitoring Platform: Continuously inspects uptime, "
-        "TTFB, latency, DNS, and SSL metrics across any hosting provider."
+        "AIOps Website Monitoring & Anomaly Detection Platform: "
+        "Monitors uptime, TTFB, DNS, SSL; detects anomalies via ML; "
+        "alerts and manages incidents intelligently. "
+        "Secured with JWT authentication and role-based access control."
     ),
+    openapi_tags=[
+        {"name": "Authentication", "description": "JWT auth: register, login, refresh, logout"},
+        {"name": "User Management", "description": "Admin-only user CRUD and role assignment"},
+        {"name": "Health & Readiness", "description": "Liveness, readiness, and component health"},
+        {"name": "Websites", "description": "Website registry and configuration"},
+        {"name": "Monitoring", "description": "On-demand probes and metric history"},
+        {"name": "Feature Engineering", "description": "Phase 5 feature extraction pipeline"},
+        {
+            "name": "Anomaly Detection",
+            "description": "Phase 6 ML anomaly detection (IF, Z-score, EWMA, STL, CUSUM)",
+        },
+        {"name": "ML Models", "description": "Phase 6 model training and management"},
+        {"name": "Model Evaluation", "description": "Phase 7 detector evaluation and comparison"},
+        {"name": "MLflow Tracking", "description": "Phase 7 experiment and run tracking"},
+        {"name": "Alert Rules", "description": "Phase 8 configurable alert rule engine"},
+        {"name": "Alerts", "description": "Phase 8 confirmed alert management"},
+        {"name": "Incidents", "description": "Phase 8 incident lifecycle management"},
+        {"name": "Notifications", "description": "Phase 8 notification channels and delivery"},
+        {"name": "Alerting Engine", "description": "Phase 8 alerting pipeline control"},
+        {"name": "Chaos Engineering", "description": "Phase 4 controlled fault injection"},
+        {"name": "Health", "description": "Legacy health check"},
+    ],
     lifespan=lifespan,
 )
 
-# Enable permissive CORS for frontend/dashboard access
+# Phase 9: Centralized exception handlers (register before middleware)
+register_exception_handlers(app)
+
+# Phase 9: Security & Observability middleware (must be added BEFORE CORSMiddleware
+# so request-IDs and body-size enforcement run on every request including CORS preflight)
+app.add_middleware(SecurityAndObservabilityMiddleware)
+
+# CORS middleware — origins restricted by config (defaults to ["*"] for backward compat)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=config.CORS_ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+# Phase 9: Versioned /api/v1 router (auth, health, plus v1 aliases for Phases 4–8)
+app.include_router(v1_router)
+
+# Legacy Phase 4–8 routers kept at their original /api/* paths for backward compatibility
 # Register Chaos Engineering Router (Phase 4)
 app.include_router(chaos_router)
 
@@ -217,41 +275,6 @@ app.include_router(notifications_router)
 app.include_router(alerting_router)
 
 
-@app.middleware("http")
-async def request_logging_middleware(request: Request, call_next: Any) -> Response:
-    """Log incoming HTTP request details, execution duration, and status code."""
-    start_time = time.perf_counter()
-    method = request.method
-    path = request.url.path
-    client_ip = request.client.host if request.client else "unknown"
-
-    try:
-        response = await call_next(request)
-        duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
-        logger.info(
-            "%s %s %d - %.2fms (client=%s)",
-            method,
-            path,
-            response.status_code,
-            duration_ms,
-            client_ip,
-        )
-        return response
-    except Exception as exc:
-        duration_ms = round((time.perf_counter() - start_time) * 1000, 2)
-        logger.exception(
-            "Unhandled exception during %s %s after %.2fms: %s",
-            method,
-            path,
-            duration_ms,
-            exc,
-        )
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"detail": "Internal server error occurred."},
-        )
-
-
 @app.get("/health", tags=["Health"])
 async def health_check() -> dict[str, str]:
     """Health check endpoint to verify API and monitoring operational status."""
@@ -268,7 +291,11 @@ async def health_check() -> dict[str, str]:
     status_code=status.HTTP_201_CREATED,
     tags=["Websites"],
 )
-async def register_website(payload: WebsiteCreate) -> Any:
+async def register_website(
+    payload: WebsiteCreate,
+    principal: AuthPrincipal = Depends(require_roles("ADMIN", "USER")),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+) -> Any:
     """Register a new website for continuous monitoring with anti-SSRF verification."""
     try:
         logger.info("Registering website URL: %s", payload.url)
@@ -278,6 +305,8 @@ async def register_website(payload: WebsiteCreate) -> Any:
             check_interval=payload.check_interval,
             perform_initial_check=True,
         )
+        if principal.user_id is not None and created.get("id") is not None:
+            await auth_repo.set_website_owner(int(created["id"]), principal.user_id)
         logger.info("Successfully registered website ID: %s", created.get("id"))
         return created
     except SecurityValidationError as exc:
@@ -300,10 +329,16 @@ async def register_website(payload: WebsiteCreate) -> Any:
     tags=["Websites"],
 )
 async def list_websites(
-    active_only: bool = Query(False, description="Filter for active websites only")
+    active_only: bool = Query(False, description="Filter for active websites only"),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Retrieve all registered websites with their latest status and stats."""
-    return service.list_websites(active_only=active_only)
+    websites = service.list_websites(active_only=active_only)
+    if principal.role.upper() == "ADMIN" or principal.user_id is None:
+        return websites
+    owned_ids = set(await auth_repo.list_owned_website_ids(principal.user_id))
+    return [site for site in websites if site.get("id") in owned_ids]
 
 
 @app.get(
@@ -311,9 +346,14 @@ async def list_websites(
     response_model=WebsiteResponse,
     tags=["Websites"],
 )
-async def get_website(website_id: int) -> Any:
+async def get_website(
+    website_id: int,
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+) -> Any:
     """Retrieve detailed metadata, latest check, and performance stats for a website."""
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         return service.get_website(website_id)
     except WebsiteNotFoundError as exc:
         raise HTTPException(
@@ -327,9 +367,15 @@ async def get_website(website_id: int) -> Any:
     response_model=WebsiteResponse,
     tags=["Websites"],
 )
-async def update_website(website_id: int, payload: WebsiteUpdate) -> Any:
+async def update_website(
+    website_id: int,
+    payload: WebsiteUpdate,
+    principal: AuthPrincipal = Depends(require_roles("ADMIN", "USER")),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+) -> Any:
     """Update website name, monitoring check interval, or active status."""
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         return service.update_website(
             website_id=website_id,
             name=payload.name,
@@ -348,9 +394,14 @@ async def update_website(website_id: int, payload: WebsiteUpdate) -> Any:
     status_code=status.HTTP_204_NO_CONTENT,
     tags=["Websites"],
 )
-async def delete_website(website_id: int) -> None:
+async def delete_website(
+    website_id: int,
+    principal: AuthPrincipal = Depends(require_roles("ADMIN", "USER")),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+) -> None:
     """Permanently delete a website and all associated historical metric records."""
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         service.delete_website(website_id)
     except WebsiteNotFoundError as exc:
         raise HTTPException(
@@ -364,9 +415,14 @@ async def delete_website(website_id: int) -> None:
     response_model=CheckResultResponse,
     tags=["Monitoring"],
 )
-async def trigger_manual_check(website_id: int) -> Any:
+async def trigger_manual_check(
+    website_id: int,
+    principal: AuthPrincipal = Depends(require_roles("ADMIN", "USER")),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+) -> Any:
     """Execute an immediate, on-demand health and performance probe."""
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         logger.info("Executing on-demand probe for website ID: %s", website_id)
         result = await service.trigger_check(website_id)
         return result.to_dict()
@@ -385,10 +441,13 @@ async def trigger_manual_check(website_id: int) -> Any:
 async def get_website_metrics(
     website_id: int,
     limit: int = Query(50, ge=1, le=500, description="Maximum check records to return"),
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
 ) -> Any:
     """Retrieve historical check records and telemetry metrics for a website."""
     # Ensure website exists
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         service.get_website(website_id)
     except WebsiteNotFoundError as exc:
         raise HTTPException(
@@ -404,9 +463,14 @@ async def get_website_metrics(
     response_model=WebsiteStatsResponse,
     tags=["Monitoring"],
 )
-async def get_website_statistics(website_id: int) -> Any:
+async def get_website_statistics(
+    website_id: int,
+    principal: AuthPrincipal = Depends(get_current_principal),
+    auth_repo: AuthRepository = Depends(get_auth_repository),
+) -> Any:
     """Calculate aggregate uptime percentage, average response time, TTFB, and DNS."""
     try:
+        await verify_website_access(website_id, principal, auth_repo)
         site = service.get_website(website_id)
     except WebsiteNotFoundError as exc:
         raise HTTPException(

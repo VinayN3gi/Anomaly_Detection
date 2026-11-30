@@ -6,7 +6,7 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 import config
 from database.feature_repository import FeatureRepository
@@ -42,31 +42,9 @@ def get_feature_repository() -> FeatureRepository:
     return _feature_repository
 
 
-def _require_feature_admin(
-    x_chaos_token: str | None = Header(default=None),
-    authorization: str | None = Header(default=None),
-) -> None:
-    """Reuse the same token-based auth as chaos engineering endpoints."""
-    expected = config.CHAOS_API_TOKEN
-    candidates: list[str] = []
-    if x_chaos_token:
-        candidates.append(x_chaos_token.strip())
-    if authorization:
-        auth = authorization.strip()
-        if auth.lower().startswith("bearer "):
-            candidates.append(auth[7:].strip())
-        else:
-            candidates.append(auth)
-    import hmac
+from api.dependencies import require_roles
 
-    for candidate in candidates:
-        if hmac.compare_digest(candidate, expected):
-            return
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Missing or invalid authentication token for feature processing.",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+_require_feature_admin = require_roles("ADMIN", strict=True)
 
 
 def _orm_to_response(row: Any) -> FeatureRecordResponse:

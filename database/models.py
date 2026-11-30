@@ -64,6 +64,12 @@ class Website(Base):
     name = Column(String(255), nullable=True)
     check_interval = Column(Integer, nullable=False, default=60)
     is_active = Column(Boolean, nullable=False, default=True)
+    owner_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     created_at = Column(
         UTCDateTime,
         nullable=False,
@@ -1134,3 +1140,87 @@ class NotificationPreference(Base):
             "created_at": _format_dt(self.created_at),
             "updated_at": _format_dt(self.updated_at),
         }
+
+
+class User(Base):
+    """Platform user account for OAuth2/JWT authentication and RBAC (Phase 9)."""
+
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    username = Column(String(64), unique=True, nullable=False, index=True)
+    email = Column(String(255), unique=True, nullable=False, index=True)
+    hashed_password = Column(String(512), nullable=False)
+    role = Column(String(16), nullable=False, default="USER", index=True)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    updated_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize User safely without ever returning hashed_password."""
+        return {
+            "id": self.id,
+            "username": self.username,
+            "email": self.email,
+            "role": self.role,
+            "is_active": bool(self.is_active),
+            "created_at": _format_dt(self.created_at),
+            "updated_at": _format_dt(self.updated_at),
+        }
+
+
+class RevokedToken(Base):
+    """Revoked JWT token JTI records for logout and token invalidation (Phase 9)."""
+
+    __tablename__ = "revoked_tokens"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    jti = Column(String(64), unique=True, nullable=False, index=True)
+    token_type = Column(String(16), nullable=False, default="access")
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    expires_at = Column(UTCDateTime, nullable=False)
+    revoked_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
+class AuditLog(Base):
+    """Security and administrative action audit log (Phase 9)."""
+
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    request_id = Column(String(64), nullable=True, index=True)
+    user_id = Column(
+        Integer,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    action = Column(String(64), nullable=False, index=True)
+    resource_type = Column(String(64), nullable=False)
+    resource_id = Column(String(64), nullable=True)
+    status_code = Column(Integer, nullable=False, default=200)
+    ip_address = Column(String(64), nullable=True)
+    details = Column(JSON, nullable=False, default=dict)
+    created_at = Column(
+        UTCDateTime,
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
