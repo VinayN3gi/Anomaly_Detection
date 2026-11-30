@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.pool import NullPool, QueuePool, StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 import config
 from database.models import Base
@@ -67,7 +67,6 @@ def create_async_db_engine(
     if async_url.startswith("postgresql+asyncpg://"):
         engine = create_async_engine(
             async_url,
-            poolclass=QueuePool,
             pool_size=pool_size or config.DB_POOL_SIZE,
             max_overflow=max_overflow or config.DB_MAX_OVERFLOW,
             pool_timeout=pool_timeout or config.DB_POOL_TIMEOUT,

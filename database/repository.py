@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import logging
 from pathlib import Path
+import sqlite3
 from typing import Any
 
 import numpy as np
@@ -46,12 +47,18 @@ logger = logging.getLogger("aiops.database.repository")
 @event.listens_for(Engine, "connect")
 def set_sqlite_pragma(dbapi_connection, connection_record):
     """Enforce SQLite foreign key cascades on every connection."""
+    connection_module = type(dbapi_connection).__module__
+    if not (
+        isinstance(dbapi_connection, sqlite3.Connection)
+        or connection_module.startswith("sqlalchemy.dialects.sqlite.")
+    ):
+        return
+
+    cursor = dbapi_connection.cursor()
     try:
-        cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
+    finally:
         cursor.close()
-    except Exception:
-        pass
 
 
 class WebsiteNotFoundError(Exception):

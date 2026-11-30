@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pytest
+from sqlalchemy.pool import AsyncAdaptedQueuePool
 
 from database.connection import create_async_db_engine
 from database.repository import (
@@ -10,6 +11,17 @@ from database.repository import (
     WebsiteAlreadyExistsError,
 )
 from monitoring.probe_engine import ProbeResult
+
+
+@pytest.mark.asyncio
+async def test_postgresql_async_engine_uses_async_compatible_pool() -> None:
+    engine = create_async_db_engine(
+        "postgresql+asyncpg://user:password@localhost/test"
+    )
+    try:
+        assert isinstance(engine.sync_engine.pool, AsyncAdaptedQueuePool)
+    finally:
+        await engine.dispose()
 
 
 @pytest.fixture

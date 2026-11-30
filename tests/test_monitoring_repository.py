@@ -8,6 +8,7 @@ from database.repository import (
     MonitoringRepository,
     WebsiteAlreadyExistsError,
     WebsiteNotFoundError,
+    set_sqlite_pragma,
 )
 from monitoring.probe_engine import ProbeResult
 from monitoring.url_validator import SecurityValidationError
@@ -26,6 +27,13 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MonitoringRepositor
 
 class TestMonitoringRepository:
     """Validate CRUD operations, foreign-key cascading, and metric persistence."""
+
+    def test_sqlite_pragma_skips_non_sqlite_connections(self) -> None:
+        class NonSQLiteConnection:
+            def cursor(self):
+                raise AssertionError("SQLite PRAGMA must not run on other databases")
+
+        set_sqlite_pragma(NonSQLiteConnection(), None)
 
     def test_register_website_enforces_minimum_60s_interval(
         self, repo: MonitoringRepository

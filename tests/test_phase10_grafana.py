@@ -18,6 +18,11 @@ def test_grafana_provisioning_files_exist() -> None:
     ).is_file()
 
 
+def test_postgres_init_script_uses_unix_line_endings() -> None:
+    init_script = GRAFANA_ROOT / "postgres-init" / "001-grafana-readonly.sh"
+    assert b"\r" not in init_script.read_bytes()
+
+
 def test_all_phase10_dashboards_are_valid_json() -> None:
     dashboard_dir = GRAFANA_ROOT / "dashboards"
     expected = {
