@@ -111,9 +111,7 @@ async def _resolve_principal(
     if x_chaos_token:
         raise HTTPException(
             status_code=(
-                status.HTTP_403_FORBIDDEN
-                if strict
-                else status.HTTP_401_UNAUTHORIZED
+                status.HTTP_403_FORBIDDEN if strict else status.HTTP_401_UNAUTHORIZED
             ),
             detail="Invalid authentication token.",
         )

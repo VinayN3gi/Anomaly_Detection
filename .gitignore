@@ -18,7 +18,8 @@ __pycache__/
 # Environment Variables & Secrets
 .env
 .env.local
-.env.*.local
+.env.*
+!.env.example
 *.env
 
 # Logs
@@ -37,9 +38,8 @@ htmlcov/
 .dmypy.json
 dmypy.json
 
-# Model Artifacts & Checkpoints (keep directory structure via .gitkeep)
-models/*
-!models/.gitkeep
+# Model Artifacts & Checkpoints
+models/artifacts/
 
 # Data Files (keep directory structure via .gitkeep)
 data/raw/*
@@ -49,6 +49,12 @@ data/raw/*
 !data/raw/dataset_summary.txt
 data/processed/*
 !data/processed/.gitkeep
+data/*.db*
+data/*.sqlite*
+data/evaluation_reports/
+mlruns/
+*.db-wal
+*.db-shm
 
 # OS Generated Files
 .DS_Store

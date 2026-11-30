@@ -1,6 +1,10 @@
 # Version control
 .git/
 .gitignore
+.env
+.env.*
+!.env.example
+*.env
 
 # Python artifacts
 __pycache__/
@@ -13,6 +17,8 @@ htmlcov/
 dist/
 build/
 *.egg-info/
+.mypy_cache/
+.ruff_cache/
 
 # Environments
 venv/
@@ -21,14 +27,18 @@ env/
 .env
 
 # Local database and persistent storage
-data/*.db
-data/*.sqlite3
+data/*.db*
+data/*.sqlite*
+data/evaluation_reports/
+mlruns/
+models/artifacts/
 
 # IDE and OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # Documentation and scratch
 *.log

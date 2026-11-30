@@ -9,12 +9,19 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 import sqlite3
+from typing import Any
 
+import config
 from database.db import (
     get_aggregate_stats,
     get_db,
     get_recent_checks,
     save_check_result,
+)
+from database.repository import (
+    MonitoringRepository,
+    WebsiteAlreadyExistsError as RepositoryWebsiteAlreadyExistsError,
+    WebsiteNotFoundError as RepositoryWebsiteNotFoundError,
 )
 from monitoring.engine import WebsiteCheckResult, check_website_async
 from monitoring.security import validate_url_security
@@ -35,8 +42,27 @@ class WebsiteAlreadyExistsError(Exception):
 class WebsiteService:
     """Core domain service for managing monitored websites."""
 
-    def __init__(self, db_path: Path | str | None = None) -> None:
+    def __init__(
+        self,
+        db_path: Path | str | None = None,
+        repository: MonitoringRepository | None = None,
+    ) -> None:
         self.db_path = db_path
+        self.repository = repository
+
+    def _sqlalchemy_repository(self) -> MonitoringRepository | None:
+        if self.db_path is not None:
+            return None
+        if self.repository is not None:
+            return self.repository
+        if config.DATABASE_URL.startswith(("postgresql://", "postgresql+psycopg://")):
+            self.repository = MonitoringRepository(config.DATABASE_URL)
+        return self.repository
+
+    @staticmethod
+    def _website_dict(website: Any) -> dict:
+        data = website.to_dict()
+        return data
 
     async def register_website(
         self,
@@ -56,6 +82,28 @@ class WebsiteService:
         Returns:
             Dictionary containing registered website and initial check telemetry.
         """
+        repository = self._sqlalchemy_repository()
+        if repository is not None:
+            try:
+                website = repository.register_website(
+                    url=url,
+                    name=name,
+                    check_interval=check_interval,
+                )
+            except RepositoryWebsiteAlreadyExistsError as exc:
+                raise WebsiteAlreadyExistsError(str(exc)) from exc
+
+            latest_check = None
+            if perform_initial_check:
+                result = await check_website_async(website.url)
+                repository.save_probe_result(website.id, result)
+                latest_check = result.to_dict()
+
+            return {
+                **self._website_dict(website),
+                "latest_check": latest_check,
+            }
+
         # Validate security and anti-SSRF rules
         normalized_url, _, _ = validate_url_security(url)
         min_interval = max(60, check_interval)
@@ -98,6 +146,19 @@ class WebsiteService:
 
     def get_website(self, website_id: int) -> dict:
         """Fetch a website by primary key ID along with latest check and summary stats."""
+        repository = self._sqlalchemy_repository()
+        if repository is not None:
+            try:
+                website = repository.get_website(website_id)
+            except RepositoryWebsiteNotFoundError as exc:
+                raise WebsiteNotFoundError(str(exc)) from exc
+            latest = repository.get_latest_result(website_id)
+            return {
+                **self._website_dict(website),
+                "latest_check": latest.to_dict() if latest else None,
+                "stats": repository.get_aggregate_stats(website_id),
+            }
+
         query = "SELECT * FROM websites WHERE id = ?;"
         with get_db(self.db_path) as conn:
             row = conn.execute(query, (website_id,)).fetchone()
@@ -113,6 +174,21 @@ class WebsiteService:
 
     def list_websites(self, active_only: bool = False) -> list[dict]:
         """Retrieve all monitored websites along with their most recent status."""
+        repository = self._sqlalchemy_repository()
+        if repository is not None:
+            websites = repository.list_websites(active_only=active_only)
+            results = []
+            for website in websites:
+                latest = repository.get_latest_result(website.id)
+                results.append(
+                    {
+                        **self._website_dict(website),
+                        "latest_check": latest.to_dict() if latest else None,
+                        "stats": repository.get_aggregate_stats(website.id),
+                    }
+                )
+            return results
+
         query = "SELECT * FROM websites"
         if active_only:
             query += " WHERE is_active = 1"
@@ -142,6 +218,19 @@ class WebsiteService:
         is_active: bool | None = None,
     ) -> dict:
         """Update website metadata or monitoring schedule."""
+        repository = self._sqlalchemy_repository()
+        if repository is not None:
+            try:
+                repository.update_website(
+                    website_id=website_id,
+                    name=name,
+                    check_interval=check_interval,
+                    is_active=is_active,
+                )
+            except RepositoryWebsiteNotFoundError as exc:
+                raise WebsiteNotFoundError(str(exc)) from exc
+            return self.get_website(website_id)
+
         self.get_website(website_id)  # Validate existence
 
         updates: list[str] = []
@@ -170,6 +259,14 @@ class WebsiteService:
 
     def delete_website(self, website_id: int) -> bool:
         """Remove a website and cascade delete its historical metrics."""
+        repository = self._sqlalchemy_repository()
+        if repository is not None:
+            try:
+                repository.delete_website(website_id)
+            except RepositoryWebsiteNotFoundError as exc:
+                raise WebsiteNotFoundError(str(exc)) from exc
+            return True
+
         self.get_website(website_id)  # Validate existence
         query = "DELETE FROM websites WHERE id = ?;"
         with get_db(self.db_path) as conn:
@@ -178,6 +275,16 @@ class WebsiteService:
 
     async def trigger_check(self, website_id: int) -> WebsiteCheckResult:
         """Trigger an immediate monitoring check and record metrics."""
+        repository = self._sqlalchemy_repository()
+        if repository is not None:
+            try:
+                website = repository.get_website(website_id)
+            except RepositoryWebsiteNotFoundError as exc:
+                raise WebsiteNotFoundError(str(exc)) from exc
+            result = await check_website_async(website.url)
+            repository.save_probe_result(website_id, result)
+            return result
+
         website = self.get_website(website_id)
         result = await check_website_async(website["url"])
         save_check_result(website_id, result, db_path=self.db_path)
@@ -185,5 +292,32 @@ class WebsiteService:
 
     def get_metrics_history(self, website_id: int, limit: int = 50) -> list[dict]:
         """Fetch historical monitoring checks for telemetry graphs or analysis."""
+        repository = self._sqlalchemy_repository()
+        if repository is not None:
+            try:
+                repository.get_website(website_id)
+            except RepositoryWebsiteNotFoundError as exc:
+                raise WebsiteNotFoundError(str(exc)) from exc
+            return [
+                row.to_dict()
+                for row in repository.get_recent_results(website_id, limit=limit)
+            ]
+
         self.get_website(website_id)  # Validate existence
         return get_recent_checks(website_id, limit=limit, db_path=self.db_path)
+
+    def get_aggregate_stats(self, website_id: int) -> dict:
+        """Return aggregate monitoring statistics from the active persistence backend."""
+        repository = self._sqlalchemy_repository()
+        if repository is not None:
+            try:
+                repository.get_website(website_id)
+            except RepositoryWebsiteNotFoundError as exc:
+                raise WebsiteNotFoundError(str(exc)) from exc
+            return repository.get_aggregate_stats(website_id)
+        return get_aggregate_stats(website_id, db_path=self.db_path)
+
+    def close(self) -> None:
+        """Release the synchronous SQLAlchemy connection pool when configured."""
+        if self.repository is not None:
+            self.repository.engine.dispose()

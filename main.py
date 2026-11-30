@@ -50,7 +50,7 @@ def main() -> None:
     print(f"Platform       : {config.PROJECT_NAME}")
     print(f"Version        : {config.PROJECT_VERSION}")
     print(f"Database Path  : {config.DB_PATH}")
-    print(f"Database URL   : {config.DATABASE_URL}")
+    print("Database URL   : configured")
     print(f"Check Interval : {config.DEFAULT_CHECK_INTERVAL} seconds (default)")
     print(banner)
     print("Status: Universal Website Monitoring Engine initialized successfully.")

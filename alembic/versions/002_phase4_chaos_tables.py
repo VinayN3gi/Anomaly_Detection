@@ -68,9 +68,7 @@ def upgrade() -> None:
         sa.Column("target_url", sa.String(length=2048), nullable=False),
         sa.Column("fault_type", sa.String(length=64), nullable=False),
         sa.Column("fault_parameters", sa.JSON(), nullable=False),
-        sa.Column(
-            "sequence_order", sa.Integer(), nullable=False, server_default="0"
-        ),
+        sa.Column("sequence_order", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("scheduled_start_time", sa.DateTime(timezone=True), nullable=False),
         sa.Column("scheduled_end_time", sa.DateTime(timezone=True), nullable=False),
         sa.Column("actual_start_time", sa.DateTime(timezone=True), nullable=True),

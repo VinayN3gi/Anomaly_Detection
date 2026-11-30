@@ -45,6 +45,7 @@ python-dotenv>=1.0.0
 # Testing Suite
 pytest>=8.0.0
 pytest-asyncio>=0.23.0
+pytest-cov>=5.0.0
 
 # Code Quality & Formatting
 black>=24.0.0

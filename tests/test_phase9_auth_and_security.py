@@ -33,7 +33,6 @@ from api.dependencies import set_auth_repository
 from api.auth_repository import AuthRepository
 from database.db import init_db
 
-
 # ---------------------------------------------------------------------------
 # Shared test fixtures
 # ---------------------------------------------------------------------------
@@ -66,15 +65,23 @@ def client(tmp_db: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
 # ---------------------------------------------------------------------------
 
 
-def _register(client: TestClient, username: str = "alice", password: str = "Secure123!") -> dict:
+def _register(
+    client: TestClient, username: str = "alice", password: str = "Secure123!"
+) -> dict:
     r = client.post(
         "/api/v1/auth/register",
-        json={"username": username, "email": f"{username}@example.com", "password": password},
+        json={
+            "username": username,
+            "email": f"{username}@example.com",
+            "password": password,
+        },
     )
     return r
 
 
-def _login(client: TestClient, username: str = "alice", password: str = "Secure123!") -> dict:
+def _login(
+    client: TestClient, username: str = "alice", password: str = "Secure123!"
+) -> dict:
     r = client.post(
         "/api/v1/auth/login",
         json={"username": username, "password": password},
@@ -255,7 +262,9 @@ class TestRBAC:
         assert r.status_code == 200, r.text
         assert isinstance(r.json(), list)
 
-    def test_no_token_anonymous_allowed_on_legacy_route(self, client: TestClient) -> None:
+    def test_no_token_anonymous_allowed_on_legacy_route(
+        self, client: TestClient
+    ) -> None:
         """With AUTH_REQUIRED=false (default), legacy routes allow anonymous."""
         import config
 

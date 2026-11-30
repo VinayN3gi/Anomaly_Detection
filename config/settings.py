@@ -10,6 +10,8 @@ import os
 from pathlib import Path
 import secrets
 
+from sqlalchemy.engine import make_url
+
 # Project metadata
 PROJECT_NAME: str = "AIOps - Website Monitoring & Anomaly Detection Platform"
 PROJECT_VERSION: str = "1.0.0"
@@ -18,6 +20,7 @@ PROJECT_DESCRIPTION: str = (
     "with real-time HTTP/DNS/SSL probes, background scheduling, structured telemetry, "
     "and time-series anomaly detection."
 )
+APP_ENV: str = os.getenv("APP_ENV", "development").strip().lower()
 
 # Project root directory resolved relative to this file
 PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent
@@ -244,6 +247,7 @@ NOTIFICATION_RATE_LIMIT_PER_MIN: int = int(
 # Phase 9: API Hardening, JWT Authentication, RBAC & Rate Limiting
 AUTH_REQUIRED: bool = os.getenv("AUTH_REQUIRED", "false").lower() == "true"
 JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY") or secrets.token_urlsafe(32)
+_JWT_SECRET_KEY_WAS_SET = bool(os.getenv("JWT_SECRET_KEY"))
 JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = int(
     os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
@@ -262,13 +266,56 @@ CORS_ALLOWED_ORIGINS: list[str] = [
 MAX_REQUEST_BODY_BYTES: int = int(os.getenv("MAX_REQUEST_BODY_BYTES", "1048576"))
 RATE_LIMIT_ENABLED: bool = os.getenv("RATE_LIMIT_ENABLED", "true").lower() == "true"
 RATE_LIMIT_LOGIN_PER_MIN: int = int(os.getenv("RATE_LIMIT_LOGIN_PER_MIN", "10"))
-RATE_LIMIT_REGISTER_PER_MIN: int = int(
-    os.getenv("RATE_LIMIT_REGISTER_PER_MIN", "5")
-)
+RATE_LIMIT_REGISTER_PER_MIN: int = int(os.getenv("RATE_LIMIT_REGISTER_PER_MIN", "5"))
 RATE_LIMIT_WRITE_PER_MIN: int = int(os.getenv("RATE_LIMIT_WRITE_PER_MIN", "30"))
 RATE_LIMIT_READ_PER_MIN: int = int(os.getenv("RATE_LIMIT_READ_PER_MIN", "120"))
 RATE_LIMIT_HEAVY_PER_MIN: int = int(os.getenv("RATE_LIMIT_HEAVY_PER_MIN", "10"))
 SCHEDULER_ENABLED: bool = os.getenv("SCHEDULER_ENABLED", "true").lower() == "true"
+
+
+def validate_runtime_configuration() -> None:
+    """Reject weak or incomplete credentials when running in production mode."""
+    if APP_ENV not in {"production", "prod"}:
+        return
+
+    errors: list[str] = []
+    if not AUTH_REQUIRED:
+        errors.append("AUTH_REQUIRED")
+    if (
+        not _JWT_SECRET_KEY_WAS_SET
+        or len(JWT_SECRET_KEY) < 32
+        or "change-me" in JWT_SECRET_KEY.lower()
+        or "replace" in JWT_SECRET_KEY.lower()
+    ):
+        errors.append("JWT_SECRET_KEY")
+
+    try:
+        database_url = make_url(DATABASE_URL)
+    except Exception:
+        database_url = None
+    if (
+        database_url is None
+        or database_url.get_backend_name() != "postgresql"
+        or not database_url.password
+        or len(database_url.password) < 24
+        or "change-me" in database_url.password.lower()
+        or "replace" in database_url.password.lower()
+    ):
+        errors.append("POSTGRES_PASSWORD")
+
+    if CHAOS_ENABLED and (
+        len(CHAOS_API_TOKEN) < 32
+        or "change-me" in CHAOS_API_TOKEN.lower()
+        or "replace" in CHAOS_API_TOKEN.lower()
+    ):
+        errors.append("CHAOS_API_TOKEN")
+
+    if errors:
+        raise RuntimeError(
+            "Invalid production configuration. Set secure values for: "
+            + ", ".join(sorted(set(errors)))
+        )
+
 
 # API Server defaults
 API_HOST: str = os.getenv("API_HOST", "127.0.0.1")

@@ -33,6 +33,7 @@ class MonitoringScheduler:
         db_path: Path | str | None = None,
         poll_interval: float = 5.0,
         max_concurrency: int = 10,
+        repository: MonitoringRepository | None = None,
     ) -> None:
         """Initialize scheduler configuration and concurrency controls.
 
@@ -44,7 +45,10 @@ class MonitoringScheduler:
         self.db_path = db_path
         self.poll_interval = poll_interval
         self.max_concurrency = max_concurrency
-        self.repository = MonitoringRepository(db_path)
+        self.repository = repository or MonitoringRepository(db_path)
+        self.uses_postgresql = db_path is None and config.DATABASE_URL.startswith(
+            ("postgresql://", "postgresql+psycopg://")
+        )
         self.scheduler = AsyncIOScheduler()
         self.semaphore = asyncio.Semaphore(max_concurrency)
         self._active_probes: set[int] = set()
@@ -122,11 +126,21 @@ class MonitoringScheduler:
             interval_sec = site.get("check_interval") or config.DEFAULT_CHECK_INTERVAL
 
             # Check timestamp of latest recorded probe
-            recent = get_recent_checks(site_id, limit=1, db_path=self.db_path)
+            if self.uses_postgresql:
+                latest = self.repository.get_latest_result(site_id)
+                last_timestamp = latest.timestamp if latest is not None else None
+            else:
+                recent = get_recent_checks(site_id, limit=1, db_path=self.db_path)
+                last_timestamp = recent[0].get("timestamp") if recent else None
+
             is_due = True
-            if recent and recent[0].get("timestamp"):
+            if last_timestamp:
                 try:
-                    last_time = datetime.fromisoformat(recent[0]["timestamp"])
+                    last_time = (
+                        last_timestamp
+                        if isinstance(last_timestamp, datetime)
+                        else datetime.fromisoformat(last_timestamp)
+                    )
                     if last_time.tzinfo is None:
                         last_time = last_time.replace(tzinfo=timezone.utc)
                     if (now_utc - last_time).total_seconds() < interval_sec:
@@ -154,7 +168,8 @@ class MonitoringScheduler:
                     check_website_async,
                 )
                 result = await fn(url)
-                save_check_result(website_id, result, db_path=self.db_path)
+                if not self.uses_postgresql:
+                    save_check_result(website_id, result, db_path=self.db_path)
                 try:
                     self.repository.save_probe_result(website_id, result)
                 except Exception as db_exc:
@@ -191,7 +206,8 @@ class MonitoringScheduler:
                     error_type="ProbeWorkerError",
                     error_message=str(exc),
                 )
-                save_check_result(website_id, failed_res, db_path=self.db_path)
+                if not self.uses_postgresql:
+                    save_check_result(website_id, failed_res, db_path=self.db_path)
                 try:
                     self.repository.save_probe_result(website_id, failed_res)
                 except Exception as db_exc:

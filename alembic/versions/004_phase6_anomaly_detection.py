@@ -25,9 +25,7 @@ def upgrade() -> None:
         sa.Column("website_id", sa.Integer(), nullable=False),
         sa.Column("window_start", sa.DateTime(timezone=True), nullable=False),
         sa.Column("window_end", sa.DateTime(timezone=True), nullable=False),
-        sa.Column(
-            "window_duration", sa.Integer(), nullable=False, server_default="60"
-        ),
+        sa.Column("window_duration", sa.Integer(), nullable=False, server_default="60"),
         sa.Column(
             "is_anomaly",
             sa.Boolean(),

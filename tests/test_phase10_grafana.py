@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parent.parent
 GRAFANA_ROOT = ROOT / "monitoring" / "grafana"
 
@@ -13,9 +12,7 @@ GRAFANA_ROOT = ROOT / "monitoring" / "grafana"
 def test_grafana_provisioning_files_exist() -> None:
     assert (GRAFANA_ROOT / "provisioning" / "datasources" / "datasource.yml").is_file()
     assert (GRAFANA_ROOT / "provisioning" / "dashboards" / "dashboard.yml").is_file()
-    assert (
-        GRAFANA_ROOT / "postgres-init" / "001-grafana-readonly.sh"
-    ).is_file()
+    assert (GRAFANA_ROOT / "postgres-init" / "001-grafana-readonly.sh").is_file()
 
 
 def test_postgres_init_script_uses_unix_line_endings() -> None:
@@ -54,10 +51,7 @@ def test_dashboard_queries_use_timescaledb_uid() -> None:
 
 def test_datasource_does_not_contain_hardcoded_credentials() -> None:
     datasource = (
-        GRAFANA_ROOT
-        / "provisioning"
-        / "datasources"
-        / "datasource.yml"
+        GRAFANA_ROOT / "provisioning" / "datasources" / "datasource.yml"
     ).read_text(encoding="utf-8")
     assert "${GRAFANA_DB_USER}" in datasource
     assert "${GRAFANA_DB_PASSWORD}" in datasource

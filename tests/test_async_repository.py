@@ -15,9 +15,7 @@ from monitoring.probe_engine import ProbeResult
 
 @pytest.mark.asyncio
 async def test_postgresql_async_engine_uses_async_compatible_pool() -> None:
-    engine = create_async_db_engine(
-        "postgresql+asyncpg://user:password@localhost/test"
-    )
+    engine = create_async_db_engine("postgresql+asyncpg://user:password@localhost/test")
     try:
         assert isinstance(engine.sync_engine.pool, AsyncAdaptedQueuePool)
     finally:

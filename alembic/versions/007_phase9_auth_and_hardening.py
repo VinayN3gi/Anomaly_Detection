@@ -25,9 +25,7 @@ def upgrade() -> None:
         sa.Column("username", sa.String(length=64), nullable=False),
         sa.Column("email", sa.String(length=255), nullable=False),
         sa.Column("hashed_password", sa.String(length=512), nullable=False),
-        sa.Column(
-            "role", sa.String(length=16), nullable=False, server_default="USER"
-        ),
+        sa.Column("role", sa.String(length=16), nullable=False, server_default="USER"),
         sa.Column(
             "is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")
         ),
@@ -67,13 +65,9 @@ def upgrade() -> None:
         sa.Column("action", sa.String(length=64), nullable=False),
         sa.Column("resource_type", sa.String(length=64), nullable=False),
         sa.Column("resource_id", sa.String(length=64), nullable=True),
-        sa.Column(
-            "status_code", sa.Integer(), nullable=False, server_default="200"
-        ),
+        sa.Column("status_code", sa.Integer(), nullable=False, server_default="200"),
         sa.Column("ip_address", sa.String(length=64), nullable=True),
-        sa.Column(
-            "details", sa.JSON(), nullable=False, server_default=sa.text("'{}'")
-        ),
+        sa.Column("details", sa.JSON(), nullable=False, server_default=sa.text("'{}'")),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="SET NULL"),
     )

@@ -1,11 +1,11 @@
 # AIOps – Website Monitoring & Anomaly Detection Platform
 
-[![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Python](https://img.shields.io/badge/Python-3.12-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://www.docker.com/)
 
-An intelligent, production-grade universal website monitoring and anomaly detection platform. Monitors any publicly accessible web service—whether deployed on **Vercel, AWS, Netlify, Render, DigitalOcean, Cloudflare, or custom infrastructure**—capturing fine-grained performance telemetry, tracking uptime, and preparing time-series metrics for machine learning anomaly detection.
+A website monitoring and anomaly detection platform that probes authorized public or controlled test endpoints, stores detailed performance telemetry, and provides anomaly detection, evaluation, alerting, and incident workflows. Production readiness depends on deployment-specific security, backup, and operational validation.
 
 ---
 
@@ -15,7 +15,7 @@ Traditional ping checks only report binary up/down status without revealing subt
 
 ### Key Capabilities
 
-1. **Universal Hosting Support:** Monitor websites on Vercel, Netlify, AWS, Render, DigitalOcean, VPS, or bare-metal servers.
+1. **Hosting-Agnostic Monitoring:** Monitor authorized websites and web services without a cloud-provider dependency.
 2. **Deep Telemetry Collection (Phase 2 Probing Engine):**
    - **Multi-Phase Probing:** 4-stage pipeline: (1) URL/SSRF Security Validation, (2) DNS Resolution, (3) TLS Handshake Inspection, (4) HTTP Streaming Telemetry.
    - **Isolated Timing Metrics:**
@@ -43,9 +43,7 @@ Traditional ping checks only report binary up/down status without revealing subt
    - Powered by `APScheduler` (`AsyncIOScheduler`) with non-blocking execution.
    - Concurrency limits enforced via `asyncio.Semaphore` (configurable).
    - Overlap guard prevents duplicate concurrent probes for the same website.
-5. **Dual Database Architecture & SQLAlchemy ORM:**
-   - SQLAlchemy 2.0 declarative models (`Website`, `MonitoringResult`) with cascading deletes.
-   - SQLite for local development and integration tests; PostgreSQL / TimescaleDB ready for production time-series scale.
+5. **Storage Options:** SQLite for local development and tests; PostgreSQL / TimescaleDB for the Docker deployment, with website registry and telemetry using the same SQLAlchemy repository.
 
 ---
 
@@ -55,30 +53,31 @@ Traditional ping checks only report binary up/down status without revealing subt
 flowchart TD
     User([User / Dashboard Client]) -->|Register / Query| API[FastAPI REST API Layer]
     API -->|Validate Security| Sec[Anti-SSRF Validation Engine]
-    API -->|Persist Metadata| DB[(Database Layer - SQLite / TimescaleDB)]
+    API -->|Persist registry / metadata| DB[(PostgreSQL / TimescaleDB)]
     
     subgraph Engine [Monitoring & Telemetry Engine]
         Sched[Background Scheduler] -->|Trigger Due Checks| Probe[Async Probe Worker]
-        Probe -->|DNS Latency| DNS[DNS Resolver]
-        Probe -->|TLS Handshake| TLS[SSL Inspector]
-        Probe -->|TTFB & Total Latency| HTTP[HTTPX Async Client]
+        Probe -->|DNS / TCP / TLS / HTTP| Telemetry[Async Probe Engine]
     end
     
     Sched -.->|Query Due Sites| DB
     Probe -->|Store Metrics| DB
     
-    subgraph ML [Future AIOps Intelligence Pipeline]
-        DB --> MetricsStream[Telemetry Stream]
-        MetricsStream --> AD[Anomaly Detection - Isolation Forest / Ruptures]
-        AD --> Alerts[Alerting Dispatcher - Slack / Email / Webhook]
+    subgraph ML [Feature and Detection Pipeline]
+        DB --> Features[Feature Engineering]
+        Features --> AD[Statistical and ML Detectors]
+        AD --> Evaluation[Evaluation and MLflow]
+        AD --> Alerts[Alerts and Incidents]
     end
+    DB --> Grafana[Grafana Dashboards]
+    API --> ML
 ```
 
 ---
 
 ## 3. Technology Stack
 
-- **Runtime & Language:** Python 3.10+ (tested on Python 3.12)
+- **Runtime & Language:** Python 3.12 (Docker image and CI runtime)
 - **Web API Framework:** [FastAPI](https://fastapi.tiangolo.com/) + [Uvicorn](https://www.uvicorn.org/)
 - **HTTP Client:** [HTTPX](https://www.python-httpx.org/) (Asynchronous, HTTP/1.1 and HTTP/2)
 - **DNS & Cryptography:** `dnspython`, `cryptography`
@@ -87,113 +86,30 @@ flowchart TD
 - **Migrations:** `Alembic` (auto-generate, dialect-aware: SQLite ↔ PostgreSQL / TimescaleDB)
 - **Data & Machine Learning:** `pandas`, `numpy`, `scikit-learn`, `statsmodels`, `ruptures`, `mlflow`
 - **Containerization:** Docker, Docker Compose
-- **Testing:** `pytest`, `pytest-asyncio`
+- **Testing and CI:** `pytest`, `pytest-asyncio`, coverage, Black, Flake8, GitHub Actions
 
 ---
 
 ## 4. Project Structure
 
 ```text
-AIOps-Cloud-Infrastructure-Anomaly-Detection/
-│
-├── api/                               # REST API layer
-│   ├── __init__.py
-│   ├── chaos_router.py                # Authenticated /api/chaos/* router (Phase 4)
-│   └── app.py                         # FastAPI routes, middleware, lifespan
-│
-├── chaos/                             # Chaos engineering engine & scheduler (Phase 4)
-│   ├── __init__.py
-│   ├── engine.py                      # ChaosEngine fault execution & recovery
-│   ├── scenarios.py                   # 7 predefined reusable chaos scenarios
-│   ├── scheduler.py                   # APScheduler fault experiment dispatcher
-│   ├── target_client.py               # HTTP + Toxiproxy control client
-│   └── toxiproxy.json                 # Isolated Toxiproxy proxy definitions
-│
-├── chaos_target/                      # Isolated chaos test website microservice (Phase 4)
-│   ├── __init__.py
-│   ├── app.py                         # Target endpoints (/, /health, /status) & control plane
-│   ├── cert_manager.py                # Ephemeral test CA & leaf X.509 cert generator
-│   ├── fault_state.py                 # Runtime latency/HTTP 5xx/degradation state controller
-│   ├── server.py                      # Multi-listener HTTP (8080), HTTPS (8443), Control (8081)
-│   └── Dockerfile                     # Dedicated container image for chaos test target
-│
-├── monitoring/                        # Core probing and security engines
-│   ├── __init__.py
-│   ├── timing.py                      # Monotonic clock instrumentation
-│   ├── security.py                    # Anti-SSRF, DNS resolution, port validation
-│   ├── url_validator.py               # Security validation shim
-│   ├── dns_checker.py                 # Async DNS resolver with dnspython
-│   ├── ssl_checker.py                 # Async TLS handshake & cert inspection
-│   ├── http_checker.py                # HTTPX streaming telemetry probe
-│   ├── probe_engine.py                # 4-Phase orchestrator (ProbeResult)
-│   └── engine.py                      # Backward-compatibility engine
-│
-├── database/                          # Persistence layer
-│   ├── __init__.py
-│   ├── db.py                          # SQLite schema initialization and legacy queries
-│   ├── connection.py                  # Async SQLAlchemy engine factory (Phase 3)
-│   ├── timescale.py                   # TimescaleDB DDL: hypertables, aggregates, policies (Phase 3)
-│   ├── models.py                      # SQLAlchemy 2.0 ORM models (Website, MonitoringResult, Chaos*)
-│   ├── chaos_repository.py            # Async ChaosRepository & ground-truth queries (Phase 4)
-│   └── repository.py                  # Sync MonitoringRepository + Async AsyncMonitoringRepository
-│
-├── services/                          # Domain business logic
-│   ├── __init__.py
-│   └── website_service.py             # Website registration, probe orchestration
-│
-├── scheduler/                         # Background job runner
-│   ├── __init__.py
-│   └── monitor_scheduler.py           # APScheduler periodic runner with concurrency & overlap guard
-│
-├── models/                            # Data contracts and schemas
-│   ├── __init__.py
-│   ├── chaos_schemas.py               # Pydantic v2 schemas for chaos & ground-truth APIs
-│   └── schemas.py                     # Pydantic v2 request/response schemas
-│
-├── config/                            # Structured configuration & logging
-│   ├── __init__.py
-│   ├── settings.py                    # Environment settings
-│   └── logging_config.py              # Structured JSON / console logger
-│
-├── anomaly_detection/                 # Machine learning anomaly detection (Phase 3)
-│   └── __init__.py
-│
-├── alerting/                          # Alerting and webhook dispatchers (Phase 4)
-│   └── __init__.py
-│
-├── tests/                             # Automated test suite (193 tests)
-│   ├── __init__.py
-│   ├── test_setup.py                  # Environment and directory structure tests
-│   ├── test_security.py               # Anti-SSRF boundary tests
-│   ├── test_url_validator.py          # Strict URL validation and SSRF tests
-│   ├── test_dns_checker.py            # DNS checker tests
-│   ├── test_ssl_checker.py            # SSL inspection and cert parsing tests
-│   ├── test_http_checker.py           # HTTP checker and streaming telemetry tests
-│   ├── test_probe_engine.py           # 4-phase probe engine pipeline tests
-│   ├── test_monitoring_repository.py  # SQLAlchemy repository and FK cascade tests
-│   ├── test_monitoring_engine.py      # HTTP/DNS/SSL probe unit tests
-│   ├── test_database.py               # SQLite persistence and query tests
-│   ├── test_api.py                    # FastAPI endpoint integration tests
-│   ├── test_scheduler.py              # APScheduler interval, concurrency, and lifecycle tests
-│   ├── test_async_repository.py       # Async repository methods (Phase 3)
-│   ├── test_timescaledb.py            # TimescaleDB connection and DDL tests (Phase 3)
-│   ├── test_chaos_target.py           # Controlled chaos test service & fault modes (Phase 4)
-│   ├── test_chaos_engine_and_labels.py # ChaosEngine, scheduler, recovery & labels (Phase 4)
-│   └── test_chaos_api.py              # Chaos API authorization, validation & lifecycle (Phase 4)
-│
-├── data/                              # Local database and persistent storage
-├── alembic/                           # Database migration scripts (Phase 3)
-│   ├── env.py                         # Async-aware migration environment
-│   └── versions/                      # Migration revision files
-├── config.py                          # Centralized environment configuration
-├── main.py                            # CLI entry-point and server launcher
-├── requirements.txt                   # Locked project dependencies
-├── Dockerfile                         # Container definition
-├── docker-compose.yml                 # Multi-container stack (API, TimescaleDB, Grafana)
-├── .dockerignore                      # Docker build exclusions
-├── .env.example                       # Environment configuration template
-├── pytest.ini                         # Pytest configuration
-└── README.md                          # Documentation
+api/                    # FastAPI app, versioned routers, auth and middleware
+api/v1/                 # /api/v1 auth, user, health, and module aliases
+monitoring/             # SSRF validation, DNS/TCP/TLS/HTTP probing
+database/               # SQLAlchemy models, repositories, Timescale helpers
+services/               # Website-management services
+scheduler/              # Monitoring, feature, anomaly, and alert schedulers
+feature_engineering/    # Causal telemetry feature processing
+anomaly_detection/      # Statistical detectors and Isolation Forest
+evaluation/             # Ground-truth evaluation and MLflow tracking
+alerting/                # Rules, notification delivery, and incidents
+chaos/ + chaos_target/   # Controlled fault engine and isolated target
+monitoring/grafana/      # Provisioning and eight dashboards
+alembic/versions/        # Ordered schema migrations through Phase 9
+tests/                   # Unit, API, database, ML, security, and chaos tests
+.github/workflows/       # CI checks, coverage, and Docker image builds
+docker-compose.yml       # API, TimescaleDB, Grafana, target, optional proxy
+DEMO_GUIDE.md            # Repeatable controlled-stack demonstration
 ```
 
 ---
@@ -447,7 +363,12 @@ Database migrations:
 alembic upgrade head
 ```
 
-Docker Compose requires strong environment values for `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`, and `GRAFANA_ADMIN_PASSWORD`. The API container runs `alembic upgrade head` before starting Uvicorn.
+Docker Compose runs in production mode by default. Copy `.env.example` to `.env`,
+replace its placeholders with strong, unique values, and set `AUTH_REQUIRED=true`.
+At startup the API rejects production configuration with disabled auth, a weak
+JWT/database/chaos secret, or a non-PostgreSQL database. The API container runs
+`alembic upgrade head` before starting one Uvicorn worker; do not scale API workers
+or replicas while the in-memory rate limiter and APScheduler are process-local.
 
 The built-in rate limiter is process-local. Multi-worker deployments require a shared Redis-style backend for globally consistent limits.
 
@@ -491,6 +412,7 @@ API failures use a consistent envelope:
 ```bash
 curl -X POST "http://127.0.0.1:8000/api/v1/websites" \
      -H "Content-Type: application/json" \
+     -H "Authorization: Bearer <access-token>" \
      -d '{"url": "https://example.com", "name": "Example Prod", "check_interval": 60}'
 ```
 
@@ -596,25 +518,30 @@ docker compose up -d --build
 docker compose down
 ```
 
+Set `CHAOS_API_TOKEN` in your shell to the secret in your private `.env` before
+using these service-token examples; never use the token shown by development
+defaults or commit an actual token.
+
 Register controlled target and launch a latency experiment:
 ```bash
 # 1. Register the controlled internal test service
 curl -X POST "http://127.0.0.1:8000/api/v1/websites" \
      -H "Content-Type: application/json" \
+     -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
      -d '{"url": "http://chaos-target:8080", "name": "Chaos Target", "check_interval": 60}'
 
 # 2. Create a latency spike experiment (authenticated)
 curl -X POST "http://127.0.0.1:8000/api/chaos/experiments" \
      -H "Content-Type: application/json" \
-     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
      -d '{"website_id": 1, "scenario_name": "latency_spike", "scenario_overrides": {"latency_ms": 2000, "duration_seconds": 180}}'
 
 # 3. Start experiment 1
 curl -X POST "http://127.0.0.1:8000/api/chaos/experiments/1/start" \
-     -H "X-Chaos-Token: aiops-chaos-dev-token"
+     -H "X-Chaos-Token: $CHAOS_API_TOKEN"
 
 # 4. Retrieve labeled monitoring telemetry
-curl -H "X-Chaos-Token: aiops-chaos-dev-token" \
+curl -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
      "http://127.0.0.1:8000/api/chaos/labels/website/1/dataset"
 ```
 
@@ -647,7 +574,7 @@ Phase 5 adds a deterministic, strictly causal feature-engineering pipeline (`fea
 ```bash
 curl -X POST "http://127.0.0.1:8000/api/features/process" \
      -H "Content-Type: application/json" \
-     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
      -d '{"window_durations": [60, 300, 900], "reprocess": false}'
 ```
 
@@ -687,13 +614,13 @@ Phase 2 Monitoring Data → Phase 3 Historical DB → Phase 5 Feature Engineerin
 # 1. Train Isolation Forest model (chronological 80/20 split, no label leakage)
 curl -X POST "http://127.0.0.1:8000/api/models/isolation-forest/train" \
      -H "Content-Type: application/json" \
-     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
      -d '{"window_duration": 60, "train_ratio": 0.8}'
 
 # 2. Run anomaly detection for website 1
 curl -X POST "http://127.0.0.1:8000/api/anomalies/detect" \
      -H "Content-Type: application/json" \
-     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
      -d '{"website_id": 1, "window_duration": 60}'
 ```
 
@@ -741,7 +668,7 @@ In AIOps website monitoring, accuracy alone is misleading because normal traffic
 
 ### MLflow Setup & Usage
 
-Phase 7 defaults to a local SQLite tracking store (`MLFLOW_TRACKING_URI=sqlite:///data/mlflow.db`) and supports a standalone MLflow server (`mlflow 3.18.0`):
+Phase 7 defaults to a local SQLite tracking store (`MLFLOW_TRACKING_URI=sqlite:///data/mlflow.db`). You can point it at a separately managed MLflow server if desired; the Compose stack does not start one:
 
 ```bash
 # Start local MLflow UI & tracking server
@@ -758,12 +685,14 @@ export MLFLOW_EXPERIMENT_NAME=website-anomaly-detection
 # Run evaluation on persisted Phase 6 predictions
 curl -X POST "http://127.0.0.1:8000/api/evaluation/run" \
      -H "Content-Type: application/json" \
-     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
      -d '{"website_id": 1, "window_duration": 60, "mode": "persisted"}'
 
 # Compare all detectors and export CSV/JSON reports
-curl "http://127.0.0.1:8000/api/evaluation/comparison"
-curl "http://127.0.0.1:8000/api/evaluation/export?format=csv&report_type=comparison" -o comparison.csv
+curl -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
+     "http://127.0.0.1:8000/api/evaluation/comparison"
+curl -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
+     "http://127.0.0.1:8000/api/evaluation/export?format=csv&report_type=comparison" -o comparison.csv
 ```
 
 ### Evaluation & MLflow API Endpoints
@@ -857,13 +786,13 @@ Incident Resolution
 # Trigger Phase 8 alert processing
 curl -X POST "http://127.0.0.1:8000/api/alerting/process" \
      -H "Content-Type: application/json" \
-     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
      -d '{"website_id": 1, "window_duration": 60}'
 
 # Test in-app / email / slack notification channel
 curl -X POST "http://127.0.0.1:8000/api/notifications/test" \
      -H "Content-Type: application/json" \
-     -H "X-Chaos-Token: aiops-chaos-dev-token" \
+     -H "X-Chaos-Token: $CHAOS_API_TOKEN" \
      -d '{"channel": "in_app"}'
 ```
 
@@ -871,13 +800,13 @@ curl -X POST "http://127.0.0.1:8000/api/notifications/test" \
 
 ## 13. Running the Test Suite
 
-Execute the test suite with coverage and verbose reporting:
+Execute the test suite:
 
 ```bash
-pytest -v
+python -m pytest -q
 ```
 
-The test suite validates (309 tests total — Phase 1: 88, Phase 2: 65, Phase 3: 19, Phase 4: 21, Phase 5: 76, Phase 6: 22, Phase 7: 10, Phase 8: 8):
+The test suite covers:
 - Project directories and required dependencies (`test_setup.py`)
 - Anti-SSRF boundary enforcement and URL normalization (`test_security.py`)
 - Real-time HTTP/DNS/SSL probe behavior and error classification (`test_monitoring_engine.py`)
@@ -901,6 +830,183 @@ The test suite validates (309 tests total — Phase 1: 88, Phase 2: 65, Phase 3:
 - Phase 7 `ExperimentRunner`, MLflow tracking, CSV/JSON reports, DB persistence, and `/api/evaluation/*` & `/api/mlflow/*` API (`test_evaluation_runner_mlflow_and_api.py`)
 - Phase 8 alert rules, N-of-M/consecutive/agreement confirmation, severity, suppression & recovery (`test_alerting_rules_confirmation_and_recovery.py`)
 - Phase 8 incident lifecycle, mocked SMTP/Slack/in-app channels, retries, concurrency & FastAPI (`test_incidents_notifications_and_api.py`)
+- Phase 9 auth, ownership/IDOR, rate limits, safe errors, and health endpoints (`test_phase9_auth_and_security.py`)
+- Phase 10 dashboard JSON, provisioning, and Compose wiring (`test_phase10_grafana.py`)
+- Phase 11 production configuration checks and shared SQLAlchemy website/scheduler telemetry (`test_phase11_config.py`, `test_phase11_postgres_pipeline.py`)
+
+## Phase 11 – CI/CD, Deployment and Final Validation
+
+### Supported architecture and deployment profile
+
+The Compose profile runs FastAPI, TimescaleDB, Grafana, and a controlled chaos
+target; Toxiproxy is included as an optional internal service. The API uses the
+same SQLAlchemy database repository for website registration, scheduled probes,
+and historical telemetry, so feature engineering and Grafana query the written
+records in PostgreSQL. SQLite remains the default for local unit tests. MLflow
+uses the configured tracking URI (SQLite by default); this Compose stack does
+not start a separate MLflow server.
+
+The monitoring interval has a 60-second minimum. The API runs one worker because
+the APScheduler and rate limiter are process-local. Do not increase API replicas
+or worker count without first introducing distributed scheduling and rate-limit
+coordination.
+
+### Prerequisites and startup
+
+- Docker Engine with Docker Compose v2.
+- Python 3.12 for local development and tests.
+- Git.
+
+Prepare local deployment secrets. Generate a separate value for each `replace-*`
+entry; the hex output is URL-safe for the Compose-generated database URL:
+
+```powershell
+Copy-Item .env.example .env
+python -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Paste independently generated values into `JWT_SECRET_KEY`, `POSTGRES_PASSWORD`,
+`GRAFANA_ADMIN_PASSWORD`, `GRAFANA_DB_PASSWORD`, and `CHAOS_API_TOKEN` in `.env`.
+Keep the file private and do not reuse production credentials in CI.
+
+```powershell
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+docker compose exec api alembic current
+```
+
+The API and Grafana are bound to loopback (`127.0.0.1`) by default. Open Swagger
+at `http://localhost:8000/docs`, Grafana at `http://localhost:3000`, and use the
+admin credentials from `.env`. The database port is also loopback-only for local
+administration. Readiness is `GET /api/v1/health/ready`; component status is
+`GET /api/v1/health/components`.
+
+For local development without Docker, create and activate a Python 3.12 virtual
+environment, install `requirements.txt`, and run `uvicorn api.app:app`. Use
+`APP_ENV=development`, SQLite, and local-only credentials. Production validation
+is intentionally stricter than this development profile.
+
+### CI and quality gates
+
+`.github/workflows/ci.yml` runs for pushes, pull requests to `main`, and manual
+dispatch. It installs the declared dependencies, checks Black and Flake8,
+compiles/import-checks application packages, runs the test suite with coverage,
+and validates/builds the API and controlled-target images. The coverage gate is
+75% across application modules. The current local full-suite run measured
+81.32%; the gate is a baseline, not a claim that every module or deployment
+path has production-grade coverage.
+
+Run the same local checks:
+
+```powershell
+python -m black --check .
+python -m flake8
+python -m compileall -q api alerting anomaly_detection chaos chaos_target config database evaluation feature_engineering monitoring notifications scheduler services tests
+python -m pytest -q --cov=api --cov=alerting --cov=anomaly_detection --cov=chaos --cov=chaos_target --cov=config --cov=database --cov=evaluation --cov=feature_engineering --cov=monitoring --cov=notifications --cov=scheduler --cov=services --cov-report=term-missing:skip-covered --cov-fail-under=75
+docker compose config --quiet
+docker compose build api chaos-target
+```
+
+### API and subsystem map
+
+Versioned routes are under `/api/v1`; legacy `/api/*` routes remain for
+compatibility. The main groups are:
+
+| Capability | Representative versioned routes |
+|---|---|
+| Auth, user and health | `/auth/register`, `/auth/login`, `/users`, `/health/live`, `/health/ready`, `/health/components` |
+| Website and telemetry | `/websites`, `/websites/{id}`, `/websites/{id}/check`, `/websites/{id}/metrics`, `/websites/{id}/stats` |
+| Features and anomaly detection | `/features/process`, `/features/website/{id}`, `/anomalies/detect`, `/models/isolation-forest/train` |
+| Evaluation and experiment tracking | `/evaluation/run`, `/evaluation/runs`, `/mlflow/experiments` |
+| Alerting and incidents | `/alert-rules`, `/alerts`, `/incidents`, `/alerting/process`, `/notifications` |
+| Controlled chaos | `/chaos/scenarios`, `/chaos/experiments`, `/chaos/events` |
+
+Use `/docs` for the live OpenAPI request and response schemas. Authenticated calls
+use `Authorization: Bearer <access-token>`. The first registered account is
+promoted to `ADMIN`; protect initial registration and deployment access
+appropriately.
+
+### ML and evaluation
+
+Features are derived from telemetry using causal rolling statistics, latency
+percentiles, success/failure ratios, DNS/TCP/TLS/HTTP measurements, and EWMA
+signals. Ground-truth labels are metadata and are excluded from model feature
+columns. Implemented detectors include static thresholds, rolling Z-score,
+EWMA, Isolation Forest, STL seasonal residuals, and change-point detection with
+`ruptures`; supported ensemble strategies combine detector results.
+
+Isolation Forest preprocessing stores feature-column order and missing-value
+medians with each model artifact. Training uses chronological splits and does
+not use ground-truth labels as inputs. Scores are detector scores, not calibrated
+probabilities. Evaluation includes precision, recall, F1, event matching,
+detection delay, false alerts per week, and labeled-data coverage. No universal
+accuracy or latency claim is made: actual metrics depend on available labeled
+controlled experiments and must be read from saved evaluation runs/MLflow.
+
+### Security and operational limitations
+
+The monitoring path validates URLs, resolved IP addresses, redirects, ports,
+timeouts, and response size to reduce SSRF risk. API auth uses Argon2 password
+hashing, expiring JWTs, revocation, roles, website ownership checks, request-size
+limits, CORS configuration, rate limiting, and safe error envelopes. Grafana
+uses a dedicated database role granted read access to application tables.
+
+These controls do not establish that the platform is completely secure.
+Review deployment network policies, rotate secrets, configure TLS at a trusted
+ingress, test disaster recovery, and audit dependency updates before production.
+The built-in rate limiter is process-local, notification providers are optional,
+and full TimescaleDB/Grafana/MLflow behavior requires a live deployment to
+validate.
+
+### Backup and restore
+
+Create a compressed PostgreSQL dump without exposing the password on the command
+line (the database container reads its configured environment). These commands
+copy the binary dump through Docker, avoiding PowerShell text-pipeline encoding:
+
+```powershell
+docker compose exec -T timescaledb sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc -f /tmp/aiops-backup.dump'
+docker cp aiops-timescaledb:/tmp/aiops-backup.dump .\aiops-backup.dump
+docker compose exec timescaledb rm -f /tmp/aiops-backup.dump
+```
+
+Restore into a separately named, empty database to avoid overwriting existing
+data. Create the target database and required extensions/schema as appropriate
+for the installed TimescaleDB version, then restore:
+
+```powershell
+docker compose exec timescaledb sh -c 'createdb -U "$POSTGRES_USER" aiops_restore'
+docker cp .\aiops-backup.dump aiops-timescaledb:/tmp/aiops-restore.dump
+docker compose exec -T timescaledb sh -c 'pg_restore -U "$POSTGRES_USER" -d aiops_restore --no-owner /tmp/aiops-restore.dump'
+docker compose exec timescaledb rm -f /tmp/aiops-restore.dump
+```
+
+Validate the restored database before redirecting application traffic. The
+restore command is not intended for a production database without a reviewed
+change and tested backup.
+
+### Final project summary
+
+- **Architecture:** versioned FastAPI, service/repository persistence, APScheduler,
+  async probing, TimescaleDB, feature engineering, statistical/ML detection,
+  evaluation/MLflow, alert/incident processing, and provisioned Grafana.
+- **Dashboard set:** overview, availability, latency, SSL/DNS, anomaly detection,
+  alerts/incidents, ML evaluation, and chaos engineering.
+- **Deployment assets:** Compose configuration, Alembic startup migration,
+  non-root application and controlled-target containers, persistent database,
+  Grafana, and model volumes.
+- **Demonstration:** follow [DEMO_GUIDE.md](DEMO_GUIDE.md); it uses only the
+  isolated `chaos-target` service for injected faults.
+- **Known limits:** no separate MLflow server or automated production deployment;
+  no distributed scheduler/rate limiter; production readiness and live-stack
+  performance remain deployment-specific verification tasks.
+
+**Resume description:** Built a Python/FastAPI website monitoring and anomaly
+detection platform with SSRF-aware asynchronous probes, PostgreSQL/TimescaleDB
+telemetry, causal feature engineering, unsupervised and statistical detectors,
+MLflow evaluation, JWT/RBAC-secured APIs, incident workflows, Grafana dashboards,
+and Docker/GitHub Actions validation.
 
 ---
 

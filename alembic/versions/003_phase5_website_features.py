@@ -97,7 +97,10 @@ def upgrade() -> None:
         ),
         sa.Column("rolling_latency_increase_pct", sa.Float(), nullable=True),
         sa.Column(
-            "consecutive_failed_probes", sa.Integer(), nullable=False, server_default="0"
+            "consecutive_failed_probes",
+            sa.Integer(),
+            nullable=False,
+            server_default="0",
         ),
         sa.Column("failure_rate_trend", sa.Float(), nullable=True),
         # Ground-truth labels metadata

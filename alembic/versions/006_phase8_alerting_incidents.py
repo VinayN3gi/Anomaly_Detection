@@ -73,9 +73,7 @@ def upgrade() -> None:
         sa.Column("acknowledged_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_notified_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column(
-            "occurrence_count", sa.Integer(), nullable=False, server_default="1"
-        ),
+        sa.Column("occurrence_count", sa.Integer(), nullable=False, server_default="1"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["website_id"], ["websites.id"], ondelete="CASCADE"),
@@ -126,9 +124,7 @@ def upgrade() -> None:
         ),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["website_id"], ["websites.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(
-            ["incident_id"], ["incidents.id"], ondelete="SET NULL"
-        ),
+        sa.ForeignKeyConstraint(["incident_id"], ["incidents.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(
             ["anomaly_detection_id"], ["anomaly_detections.id"], ondelete="CASCADE"
         ),
@@ -178,9 +174,7 @@ def upgrade() -> None:
         sa.Column(
             "status", sa.String(length=32), nullable=False, server_default="PENDING"
         ),
-        sa.Column(
-            "attempt_count", sa.Integer(), nullable=False, server_default="0"
-        ),
+        sa.Column("attempt_count", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("last_error", sa.Text(), nullable=True),
         sa.Column("dedup_key", sa.String(length=128), nullable=True),
         sa.Column(
@@ -219,9 +213,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.ForeignKeyConstraint(["website_id"], ["websites.id"], ondelete="CASCADE"),
-        sa.UniqueConstraint(
-            "website_id", "channel", name="uq_notif_pref_site_channel"
-        ),
+        sa.UniqueConstraint("website_id", "channel", name="uq_notif_pref_site_channel"),
     )
 
 

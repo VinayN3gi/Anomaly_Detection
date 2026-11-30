@@ -62,7 +62,7 @@ from chaos.engine import ChaosEngine
 from chaos.scheduler import ChaosScheduler
 from config.logging_config import get_logger, setup_logging
 from database.chaos_repository import ChaosRepository
-from database.db import get_aggregate_stats, init_db
+from database.db import init_db
 from database.feature_repository import FeatureRepository
 from evaluation.evaluation_repository import EvaluationRepository
 from models.schemas import (
@@ -134,9 +134,13 @@ alerting_scheduler = AlertingScheduler(
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Application lifecycle management for database and background schedulers."""
+    config.validate_runtime_configuration()
     rate_limiter.reset()
     logger.info("Initializing %s v%s...", config.PROJECT_NAME, config.PROJECT_VERSION)
-    init_db(db_path=service.db_path)
+    if service.db_path is not None or not config.DATABASE_URL.startswith(
+        ("postgresql://", "postgresql+psycopg://")
+    ):
+        init_db(db_path=service.db_path)
     config.ensure_directories_exist()
 
     # Point chaos, feature, and anomaly repositories to isolated test DB if overridden
@@ -199,6 +203,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     if active_auth_repo.engine is not None:
         await active_auth_repo.engine.dispose()
     await scheduler.stop()
+    scheduler.repository.engine.dispose()
+    service.close()
     logger.info("Platform shutdown complete.")
 
 
@@ -521,7 +527,7 @@ async def get_website_statistics(
             detail=str(exc),
         ) from exc
 
-    stats = get_aggregate_stats(website_id, db_path=service.db_path)
+    stats = service.get_aggregate_stats(website_id)
     stats["website_id"] = website_id
     stats["url"] = site["url"]
     return stats
