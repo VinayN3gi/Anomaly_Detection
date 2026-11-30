@@ -1,0 +1,23 @@
+{
+  "annotations":{"list":[]},
+  "editable":false,
+  "graphTooltip":1,
+  "id":null,
+  "panels":[
+    {"type":"stat","title":"Availability","gridPos":{"h":5,"w":6,"x":0,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"unit":"percent","decimals":2,"thresholds":{"mode":"absolute","steps":[{"color":"red","value":null},{"color":"yellow","value":95},{"color":"green","value":99}]}}},"targets":[{"rawSql":"SELECT 100.0 * AVG(CASE WHEN is_success THEN 1 ELSE 0 END) AS value FROM monitoring_results WHERE $__timeFilter(timestamp) AND ('$website' = 'All' OR website_id::text = '$website')","refId":"A","format":"table"}]},
+    {"type":"stat","title":"Successful Probes","gridPos":{"h":5,"w":6,"x":6,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM monitoring_results WHERE is_success AND $__timeFilter(timestamp) AND ('$website' = 'All' OR website_id::text = '$website')","refId":"A","format":"table"}]},
+    {"type":"stat","title":"Failed Probes","gridPos":{"h":5,"w":6,"x":12,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"red","value":1}]}}},"targets":[{"rawSql":"SELECT COUNT(*) FROM monitoring_results WHERE NOT is_success AND $__timeFilter(timestamp) AND ('$website' = 'All' OR website_id::text = '$website')","refId":"A","format":"table"}]},
+    {"type":"timeseries","title":"Availability Trend","gridPos":{"h":8,"w":24,"x":0,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"unit":"percent","decimals":2}},"targets":[{"rawSql":"SELECT $__timeGroupAlias(timestamp,'5m'), 100.0 * AVG(CASE WHEN is_success THEN 1 ELSE 0 END) AS \"Availability\" FROM monitoring_results WHERE $__timeFilter(timestamp) AND ('$website' = 'All' OR website_id::text = '$website') GROUP BY 1 ORDER BY 1","refId":"A","format":"time_series"}]},
+    {"type":"piechart","title":"HTTP Status Distribution","gridPos":{"h":8,"w":12,"x":0,"y":13},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COALESCE(http_status::text,'No HTTP status') AS metric, COUNT(*) AS value FROM monitoring_results WHERE $__timeFilter(timestamp) AND ('$website' = 'All' OR website_id::text = '$website') GROUP BY 1","refId":"A","format":"table"}]},
+    {"type":"table","title":"Repeated Failures","gridPos":{"h":8,"w":12,"x":12,"y":13},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT w.id, w.name, w.url, COUNT(*) AS failed_probes, MAX(r.timestamp) AS last_failure FROM monitoring_results r JOIN websites w ON w.id=r.website_id WHERE NOT r.is_success AND $__timeFilter(r.timestamp) AND ('$website' = 'All' OR r.website_id::text = '$website') GROUP BY w.id,w.name,w.url ORDER BY failed_probes DESC","refId":"A","format":"table"}]}
+  ],
+  "refresh":"30s",
+  "schemaVersion":39,
+  "tags":["AIOps","Availability"],
+  "templating":{"list":[{"name":"website","label":"Website","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text, 'All' AS __value UNION ALL SELECT COALESCE(name,url) AS __text, id::text AS __value FROM websites ORDER BY 1","current":{"text":"All","value":"All"},"includeAll":false,"multi":false}]},
+  "time":{"from":"now-24h","to":"now"},
+  "timezone":"browser",
+  "title":"AIOps - Website Availability",
+  "uid":"aiops-availability",
+  "version":1
+}

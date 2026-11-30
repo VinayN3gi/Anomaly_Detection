@@ -357,7 +357,59 @@ docker compose up -d --build
 
 - **API:** `http://localhost:8000`
 - **TimescaleDB:** `localhost:5432`
-- **Grafana:** `http://localhost:3000` (User: `admin`, Pass: `admin`)
+- **Grafana:** `http://localhost:3000` (use `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`)
+
+---
+
+## Phase 10 Grafana Observability
+
+Grafana is provisioned from `monitoring/grafana/` using the pinned
+`grafana/grafana:11.4.0` image.
+
+The provisioned dashboards are:
+
+| Dashboard | Purpose |
+|---|---|
+| AIOps - Platform Overview | Platform health, website status, alerts, incidents, anomalies |
+| AIOps - Website Availability | Probe success/failure, uptime, HTTP status and repeated failures |
+| AIOps - Performance & Latency | DNS, TCP, TLS, TTFB, download and total latency percentiles |
+| AIOps - SSL & DNS Monitoring | Certificate expiry, DNS latency and resolution failures |
+| AIOps - ML Anomaly Detection | Detection methods, severity, scores and recent anomalies |
+| AIOps - Alerts & Incidents | Incident lifecycle, alert volume and notification delivery |
+| AIOps - ML Model Evaluation | Stored classification and operational evaluation metrics |
+| AIOps - Chaos Engineering & Fault Analysis | Experiments, faults and ground-truth/detection correlation |
+
+Grafana reads PostgreSQL directly through the `TimescaleDB` datasource. On first
+TimescaleDB initialization, `001-grafana-readonly.sh` creates the dedicated
+`GRAFANA_DB_USER` role and grants read-only table access. Dashboard JSON never
+contains credentials.
+
+Start the stack:
+
+```bash
+docker compose up -d --build
+```
+
+Open Grafana at `http://localhost:3000`. Configure these environment values before
+starting Docker:
+
+```dotenv
+GRAFANA_ADMIN_USER=admin
+GRAFANA_ADMIN_PASSWORD=<strong-password>
+GRAFANA_DB_USER=grafana_readonly
+GRAFANA_DB_PASSWORD=<strong-read-only-password>
+POSTGRES_DB=aiops_monitoring
+```
+
+Provisioning files are located at:
+
+- `monitoring/grafana/provisioning/datasources/datasource.yml`
+- `monitoring/grafana/provisioning/dashboards/dashboard.yml`
+- `monitoring/grafana/dashboards/*.json`
+
+Existing monitoring, anomaly, evaluation, alert, incident, notification and chaos
+tables are queried directly. Dashboards do not generate monitoring or ML data and
+do not replace the Phase 8 alerting engine.
 
 ---
 

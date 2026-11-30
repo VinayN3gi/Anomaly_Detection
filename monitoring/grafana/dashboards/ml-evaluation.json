@@ -1,0 +1,20 @@
+{
+  "annotations":{"list":[]},
+  "editable":false,
+  "panels":[
+    {"type":"table","title":"Latest Metrics by Detector","gridPos":{"h":10,"w":24,"x":0,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT r.detection_method,r.model_version,r.status,r.started_at,r.completed_at,m.metric_category,m.fault_category,m.metric_name,m.metric_value FROM evaluation_runs r LEFT JOIN evaluation_metrics m ON m.evaluation_run_id=r.id WHERE r.status='COMPLETED' AND ('$method'='All' OR r.detection_method='$method') ORDER BY r.started_at DESC,m.metric_name LIMIT 500","refId":"A","format":"table"}]},
+    {"type":"bargauge","title":"Precision / Recall / F1 by Detector","gridPos":{"h":9,"w":12,"x":0,"y":10},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"min":0,"max":1,"decimals":3}},"targets":[{"rawSql":"SELECT r.detection_method AS metric, AVG(m.metric_value) AS value FROM evaluation_runs r JOIN evaluation_metrics m ON m.evaluation_run_id=r.id WHERE r.status='COMPLETED' AND m.metric_category='classification' AND m.fault_category='ALL' AND m.metric_name IN ('precision','recall','f1_score') AND ('$method'='All' OR r.detection_method='$method') GROUP BY r.detection_method,m.metric_name ORDER BY r.detection_method","refId":"A","format":"table"}]},
+    {"type":"bargauge","title":"Operational Metrics by Detector","gridPos":{"h":9,"w":12,"x":12,"y":10},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT r.detection_method AS metric, m.metric_name, AVG(m.metric_value) AS value FROM evaluation_runs r JOIN evaluation_metrics m ON m.evaluation_run_id=r.id WHERE r.status='COMPLETED' AND m.metric_category='operational' AND m.fault_category='ALL' AND ('$method'='All' OR r.detection_method='$method') GROUP BY r.detection_method,m.metric_name ORDER BY r.detection_method,m.metric_name","refId":"A","format":"table"}]},
+    {"type":"table","title":"Fault Category Performance","gridPos":{"h":9,"w":24,"x":0,"y":19},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT r.detection_method,m.fault_category,m.metric_name,m.metric_value,r.started_at FROM evaluation_runs r JOIN evaluation_metrics m ON m.evaluation_run_id=r.id WHERE r.status='COMPLETED' AND m.fault_category!='ALL' AND ('$method'='All' OR r.detection_method='$method') ORDER BY r.started_at DESC,m.fault_category,m.metric_name LIMIT 500","refId":"A","format":"table"}]},
+    {"type":"timeseries","title":"Historical F1 Score","gridPos":{"h":8,"w":24,"x":0,"y":28},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"min":0,"max":1,"decimals":3}},"targets":[{"rawSql":"SELECT $__timeGroupAlias(r.started_at,'1d'), r.detection_method AS metric, AVG(m.metric_value) AS \"F1\" FROM evaluation_runs r JOIN evaluation_metrics m ON m.evaluation_run_id=r.id WHERE r.status='COMPLETED' AND m.metric_name='f1_score' AND m.fault_category='ALL' AND $__timeFilter(r.started_at) AND ('$method'='All' OR r.detection_method='$method') GROUP BY r.detection_method,1 ORDER BY 1","refId":"A","format":"time_series"}]}
+  ],
+  "refresh":"1m",
+  "schemaVersion":39,
+  "tags":["AIOps","ML","Evaluation"],
+  "templating":{"list":[{"name":"method","label":"Detection Method","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text,'All' AS __value UNION ALL SELECT DISTINCT detection_method,detection_method FROM evaluation_runs ORDER BY 1","current":{"text":"All","value":"All"}}]},
+  "time":{"from":"now-30d","to":"now"},
+  "timezone":"browser",
+  "title":"AIOps - ML Model Evaluation",
+  "uid":"aiops-ml-evaluation",
+  "version":1
+}

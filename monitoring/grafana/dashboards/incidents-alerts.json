@@ -1,0 +1,27 @@
+{
+  "annotations":{"list":[]},
+  "editable":false,
+  "panels":[
+    {"type":"stat","title":"Open Incidents","gridPos":{"h":5,"w":6,"x":0,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM incidents WHERE status='OPEN'","refId":"A","format":"table"}]},
+    {"type":"stat","title":"Acknowledged","gridPos":{"h":5,"w":6,"x":6,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM incidents WHERE status='ACKNOWLEDGED'","refId":"A","format":"table"}]},
+    {"type":"stat","title":"Resolved","gridPos":{"h":5,"w":6,"x":12,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM incidents WHERE status='RESOLVED'","refId":"A","format":"table"}]},
+    {"type":"stat","title":"Critical Unresolved","gridPos":{"h":5,"w":6,"x":18,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"red","value":1}]}}},"targets":[{"rawSql":"SELECT COUNT(*) FROM incidents WHERE severity='CRITICAL' AND status!='RESOLVED'","refId":"A","format":"table"}]},
+    {"type":"timeseries","title":"Alerts Generated","gridPos":{"h":8,"w":12,"x":0,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT $__timeGroupAlias(created_at,'5m'), COUNT(*) AS \"Alerts\" FROM alerts WHERE $__timeFilter(created_at) AND ('$website'='All' OR website_id::text='$website') GROUP BY 1 ORDER BY 1","refId":"A","format":"time_series"}]},
+    {"type":"piechart","title":"Incidents by Severity","gridPos":{"h":8,"w":12,"x":12,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT severity AS metric, COUNT(*) AS value FROM incidents WHERE ('$status'='All' OR status='$status') GROUP BY severity","refId":"A","format":"table"}]},
+    {"type":"table","title":"Incident Lifecycle","gridPos":{"h":9,"w":24,"x":0,"y":13},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT i.incident_id,w.name AS website,i.title,i.severity,i.status,i.first_detected_at,i.acknowledged_at,i.resolved_at,EXTRACT(EPOCH FROM (COALESCE(i.resolved_at,NOW())-i.first_detected_at))/60.0 AS duration_minutes FROM incidents i JOIN websites w ON w.id=i.website_id WHERE ('$status'='All' OR i.status='$status') AND ('$website'='All' OR i.website_id::text='$website') ORDER BY i.updated_at DESC LIMIT 100","refId":"A","format":"table"}]},
+    {"type":"table","title":"Notification Delivery","gridPos":{"h":8,"w":24,"x":0,"y":22},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT channel,status,attempt_count,recipient,sent_at,last_error,created_at FROM notifications WHERE $__timeFilter(created_at) ORDER BY created_at DESC LIMIT 100","refId":"A","format":"table"}]},
+    {"type":"table","title":"Recent Incident Events","gridPos":{"h":8,"w":24,"x":0,"y":30},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT ie.created_at,i.incident_id,ie.event_type,ie.description FROM incident_events ie JOIN incidents i ON i.id=ie.incident_id WHERE $__timeFilter(ie.created_at) ORDER BY ie.created_at DESC LIMIT 100","refId":"A","format":"table"}]}
+  ],
+  "refresh":"30s",
+  "schemaVersion":39,
+  "tags":["AIOps","Alerts","Incidents"],
+  "templating":{"list":[
+    {"name":"website","label":"Website","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text,'All' AS __value UNION ALL SELECT COALESCE(name,url),id::text FROM websites ORDER BY 1","current":{"text":"All","value":"All"}},
+    {"name":"status","label":"Incident Status","type":"custom","query":"All,OPEN,ACKNOWLEDGED,RESOLVED","current":{"text":"All","value":"All"}}
+  ]},
+  "time":{"from":"now-24h","to":"now"},
+  "timezone":"browser",
+  "title":"AIOps - Alerts & Incidents",
+  "uid":"aiops-incidents-alerts",
+  "version":1
+}

@@ -1,0 +1,27 @@
+{
+  "annotations":{"list":[]},
+  "editable":false,
+  "graphTooltip":1,
+  "id":null,
+  "links":[],
+  "panels":[
+    {"type":"stat","title":"Registered Websites","gridPos":{"h":4,"w":4,"x":0,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) AS value FROM websites","refId":"A","format":"table"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null}]}}}},
+    {"type":"stat","title":"Currently UP","gridPos":{"h":4,"w":4,"x":4,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM (SELECT DISTINCT ON (website_id) website_id, is_success FROM monitoring_results ORDER BY website_id, timestamp DESC) latest WHERE is_success = true","refId":"A","format":"table"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null}]}}}},
+    {"type":"stat","title":"Currently DOWN","gridPos":{"h":4,"w":4,"x":8,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM (SELECT DISTINCT ON (website_id) website_id, is_success FROM monitoring_results ORDER BY website_id, timestamp DESC) latest WHERE is_success = false","refId":"A","format":"table"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"red","value":1}]}}}},
+    {"type":"stat","title":"Active Incidents","gridPos":{"h":4,"w":4,"x":12,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM incidents WHERE status IN ('OPEN','ACKNOWLEDGED')","refId":"A","format":"table"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":1}]}}}},
+    {"type":"stat","title":"Open Alerts","gridPos":{"h":4,"w":4,"x":16,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM alerts WHERE status != 'RESOLVED' AND NOT is_suppressed","refId":"A","format":"table"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":1}]}}}},
+    {"type":"stat","title":"Critical Alerts","gridPos":{"h":4,"w":4,"x":20,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM alerts WHERE severity = 'CRITICAL' AND NOT is_suppressed","refId":"A","format":"table"}],"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"red","value":1}]}}}},
+    {"type":"timeseries","title":"Monitoring Activity","description":"Successful and failed probes over time.","gridPos":{"h":8,"w":12,"x":0,"y":4},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"unit":"short"}},"targets":[{"rawSql":"SELECT $__timeGroupAlias(timestamp,'5m'), SUM(CASE WHEN is_success THEN 1 ELSE 0 END) AS \"UP\", SUM(CASE WHEN NOT is_success THEN 1 ELSE 0 END) AS \"DOWN\" FROM monitoring_results WHERE $__timeFilter(timestamp) GROUP BY 1 ORDER BY 1","refId":"A","format":"time_series"}]},
+    {"type":"timeseries","title":"Recent Anomalies","gridPos":{"h":8,"w":12,"x":12,"y":4},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT $__timeGroupAlias(detected_at,'5m'), COUNT(*) AS \"Anomalies\" FROM anomaly_detections WHERE is_anomaly AND $__timeFilter(detected_at) GROUP BY 1 ORDER BY 1","refId":"A","format":"time_series"}]},
+    {"type":"table","title":"Recent Incidents","gridPos":{"h":8,"w":24,"x":0,"y":12},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT i.id, w.name AS website, i.title, i.severity, i.status, i.first_detected_at, i.last_detected_at FROM incidents i JOIN websites w ON w.id=i.website_id ORDER BY i.updated_at DESC LIMIT 25","refId":"A","format":"table"}]}
+  ],
+  "refresh":"30s",
+  "schemaVersion":39,
+  "tags":["AIOps","Overview"],
+  "templating":{"list":[]},
+  "time":{"from":"now-24h","to":"now"},
+  "timezone":"browser",
+  "title":"AIOps - Platform Overview",
+  "uid":"aiops-overview",
+  "version":1
+}

@@ -1,0 +1,26 @@
+{
+  "annotations":{"list":[]},
+  "editable":false,
+  "panels":[
+    {"type":"stat","title":"Experiments","gridPos":{"h":5,"w":6,"x":0,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM chaos_experiments","refId":"A","format":"table"}]},
+    {"type":"stat","title":"Completed","gridPos":{"h":5,"w":6,"x":6,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM chaos_experiments WHERE status='COMPLETED'","refId":"A","format":"table"}]},
+    {"type":"stat","title":"Running","gridPos":{"h":5,"w":6,"x":12,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":1}]}}},"targets":[{"rawSql":"SELECT COUNT(*) FROM chaos_experiments WHERE status='RUNNING'","refId":"A","format":"table"}]},
+    {"type":"piechart","title":"Fault Category Distribution","gridPos":{"h":8,"w":12,"x":0,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT fault_type AS metric, COUNT(*) AS value FROM chaos_events WHERE ('$fault'='All' OR fault_type='$fault') GROUP BY fault_type","refId":"A","format":"table"}]},
+    {"type":"table","title":"Experiment History","gridPos":{"h":8,"w":12,"x":12,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT e.id,e.name,w.name AS website,e.scenario_name,e.status,e.actual_start_time,e.actual_end_time,e.error_message FROM chaos_experiments e JOIN websites w ON w.id=e.website_id WHERE ('$website'='All' OR e.website_id::text='$website') ORDER BY e.created_at DESC LIMIT 100","refId":"A","format":"table"}]},
+    {"type":"table","title":"Ground-Truth Fault Intervals","gridPos":{"h":9,"w":24,"x":0,"y":13},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT ce.actual_start_time,ce.actual_end_time,w.name AS website,ce.fault_type,ce.ground_truth_label,ce.severity,ce.status,ce.error_message FROM chaos_events ce JOIN websites w ON w.id=ce.website_id WHERE ce.actual_start_time IS NOT NULL AND $__timeFilter(ce.actual_start_time) AND ('$website'='All' OR ce.website_id::text='$website') AND ('$fault'='All' OR ce.fault_type='$fault') ORDER BY ce.actual_start_time DESC LIMIT 500","refId":"A","format":"table"}]},
+    {"type":"timeseries","title":"Monitoring Response During Faults","gridPos":{"h":8,"w":24,"x":0,"y":22},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"unit":"ms"}},"targets":[{"rawSql":"SELECT $__timeGroupAlias(r.timestamp,'5m'), AVG(r.total_time_ms) AS \"Total Response\" FROM monitoring_results r WHERE r.total_time_ms IS NOT NULL AND $__timeFilter(r.timestamp) AND ('$website'='All' OR r.website_id::text='$website') GROUP BY 1 ORDER BY 1","refId":"A","format":"time_series"},{"rawSql":"SELECT $__timeGroupAlias(a.detected_at,'5m'), COUNT(*) AS \"Anomalies\" FROM anomaly_detections a WHERE a.is_anomaly AND $__timeFilter(a.detected_at) AND ('$website'='All' OR a.website_id::text='$website') GROUP BY 1 ORDER BY 1","refId":"B","format":"time_series"}]},
+    {"type":"table","title":"Ground Truth vs Detections","gridPos":{"h":9,"w":24,"x":0,"y":30},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT ce.actual_start_time,ce.fault_type,ce.ground_truth_label,COUNT(a.id) AS detection_count FROM chaos_events ce LEFT JOIN anomaly_detections a ON a.website_id=ce.website_id AND a.window_start>=ce.actual_start_time AND a.window_end<=COALESCE(ce.actual_end_time,NOW()) WHERE ce.actual_start_time IS NOT NULL AND $__timeFilter(ce.actual_start_time) AND ('$website'='All' OR ce.website_id::text='$website') AND ('$fault'='All' OR ce.fault_type='$fault') GROUP BY ce.actual_start_time,ce.fault_type,ce.ground_truth_label ORDER BY ce.actual_start_time DESC LIMIT 300","refId":"A","format":"table"}]}
+  ],
+  "refresh":"30s",
+  "schemaVersion":39,
+  "tags":["AIOps","Chaos","Ground Truth"],
+  "templating":{"list":[
+    {"name":"website","label":"Website","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text,'All' AS __value UNION ALL SELECT COALESCE(name,url),id::text FROM websites ORDER BY 1","current":{"text":"All","value":"All"}},
+    {"name":"fault","label":"Fault Category","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text,'All' AS __value UNION ALL SELECT DISTINCT fault_type,fault_type FROM chaos_events ORDER BY 1","current":{"text":"All","value":"All"}}
+  ]},
+  "time":{"from":"now-24h","to":"now"},
+  "timezone":"browser",
+  "title":"AIOps - Chaos Engineering & Fault Analysis",
+  "uid":"aiops-chaos-engineering",
+  "version":1
+}

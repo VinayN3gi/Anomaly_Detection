@@ -1,0 +1,22 @@
+{
+  "annotations":{"list":[]},
+  "editable":false,
+  "panels":[
+    {"type":"timeseries","title":"Latency Components","gridPos":{"h":9,"w":24,"x":0,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"unit":"ms","decimals":2}},"targets":[
+      {"rawSql":"SELECT $__timeGroupAlias(timestamp,'5m'), AVG(dns_lookup_ms) AS \"DNS\", AVG(tcp_connect_ms) AS \"TCP\", AVG(tls_handshake_ms) AS \"TLS\", AVG(ttfb_ms) AS \"TTFB\", AVG(download_ms) AS \"Download\", AVG(total_time_ms) AS \"Total\" FROM monitoring_results WHERE $__timeFilter(timestamp) AND ('$website'='All' OR website_id::text='$website') GROUP BY 1 ORDER BY 1","refId":"A","format":"time_series"}
+    ]},
+    {"type":"stat","title":"P50 Total","gridPos":{"h":5,"w":8,"x":0,"y":9},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"unit":"ms"}},"targets":[{"rawSql":"SELECT percentile_cont(0.50) WITHIN GROUP (ORDER BY total_time_ms) FROM monitoring_results WHERE total_time_ms IS NOT NULL AND $__timeFilter(timestamp) AND ('$website'='All' OR website_id::text='$website')","refId":"A","format":"table"}]},
+    {"type":"stat","title":"P95 Total","gridPos":{"h":5,"w":8,"x":8,"y":9},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"unit":"ms","thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":1000},{"color":"red","value":3000}]}}},"targets":[{"rawSql":"SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY total_time_ms) FROM monitoring_results WHERE total_time_ms IS NOT NULL AND $__timeFilter(timestamp) AND ('$website'='All' OR website_id::text='$website')","refId":"A","format":"table"}]},
+    {"type":"stat","title":"P99 Total","gridPos":{"h":5,"w":8,"x":16,"y":9},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"unit":"ms","thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":1000},{"color":"red","value":3000}]}}},"targets":[{"rawSql":"SELECT percentile_cont(0.99) WITHIN GROUP (ORDER BY total_time_ms) FROM monitoring_results WHERE total_time_ms IS NOT NULL AND $__timeFilter(timestamp) AND ('$website'='All' OR website_id::text='$website')","refId":"A","format":"table"}]},
+    {"type":"table","title":"Slowest Websites","gridPos":{"h":8,"w":24,"x":0,"y":14},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT w.name AS website, COUNT(*) AS probes, ROUND(AVG(r.total_time_ms)::numeric,2) AS avg_ms, ROUND(percentile_cont(0.95) WITHIN GROUP (ORDER BY r.total_time_ms)::numeric,2) AS p95_ms, ROUND(MAX(r.total_time_ms)::numeric,2) AS max_ms FROM monitoring_results r JOIN websites w ON w.id=r.website_id WHERE r.total_time_ms IS NOT NULL AND $__timeFilter(r.timestamp) GROUP BY w.name ORDER BY p95_ms DESC NULLS LAST LIMIT 20","refId":"A","format":"table"}]}
+  ],
+  "refresh":"30s",
+  "schemaVersion":39,
+  "tags":["AIOps","Latency"],
+  "templating":{"list":[{"name":"website","label":"Website","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text, 'All' AS __value UNION ALL SELECT COALESCE(name,url), id::text FROM websites ORDER BY 1","current":{"text":"All","value":"All"}}]},
+  "time":{"from":"now-24h","to":"now"},
+  "timezone":"browser",
+  "title":"AIOps - Performance & Latency",
+  "uid":"aiops-latency",
+  "version":1
+}

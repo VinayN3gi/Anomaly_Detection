@@ -53,10 +53,13 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-aiops_user}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in environment}
       - POSTGRES_DB=${POSTGRES_DB:-aiops_monitoring}
+      - GRAFANA_DB_USER=${GRAFANA_DB_USER:-grafana_readonly}
+      - GRAFANA_DB_PASSWORD=${GRAFANA_DB_PASSWORD:?GRAFANA_DB_PASSWORD must be set in environment}
     volumes:
       - timescale_data:/var/lib/postgresql/data
+      - ./monitoring/grafana/postgres-init/001-grafana-readonly.sh:/docker-entrypoint-initdb.d/001-grafana-readonly.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aiops_user -d aiops_monitoring"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aiops_user} -d ${POSTGRES_DB:-aiops_monitoring}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -65,19 +68,30 @@ services:
 
   # Grafana Visualization Dashboards
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:11.4.0
     container_name: aiops-grafana
     restart: unless-stopped
     ports:
       - "3000:3000"
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD must be set in environment}
       - GF_USERS_ALLOW_SIGN_UP=false
+      - GRAFANA_DB_USER=${GRAFANA_DB_USER:-grafana_readonly}
+      - GRAFANA_DB_PASSWORD=${GRAFANA_DB_PASSWORD:?GRAFANA_DB_PASSWORD must be set in environment}
+      - POSTGRES_DB=${POSTGRES_DB:-aiops_monitoring}
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
-      - timescaledb
+      timescaledb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
     networks:
       - aiops-network
 

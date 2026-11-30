@@ -1,0 +1,25 @@
+{
+  "annotations":{"list":[]},
+  "editable":false,
+  "panels":[
+    {"type":"stat","title":"Detected Anomalies","gridPos":{"h":5,"w":6,"x":0,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT COUNT(*) FROM anomaly_detections WHERE is_anomaly AND $__timeFilter(detected_at) AND ('$website'='All' OR website_id::text='$website') AND ('$method'='All' OR detection_method='$method') AND ('$severity'='All' OR severity='$severity')","refId":"A","format":"table"}]},
+    {"type":"piechart","title":"Anomalies by Severity","gridPos":{"h":8,"w":8,"x":0,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT severity AS metric, COUNT(*) AS value FROM anomaly_detections WHERE is_anomaly AND $__timeFilter(detected_at) AND ('$website'='All' OR website_id::text='$website') AND ('$method'='All' OR detection_method='$method') GROUP BY severity","refId":"A","format":"table"}]},
+    {"type":"piechart","title":"Detection Method Distribution","gridPos":{"h":8,"w":8,"x":8,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT detection_method AS metric, COUNT(*) AS value FROM anomaly_detections WHERE is_anomaly AND $__timeFilter(detected_at) AND ('$website'='All' OR website_id::text='$website') GROUP BY detection_method","refId":"A","format":"table"}]},
+    {"type":"timeseries","title":"Anomaly Score Trend","gridPos":{"h":8,"w":8,"x":16,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT $__timeGroupAlias(detected_at,'5m'), AVG(anomaly_score) AS \"Average Score\" FROM anomaly_detections WHERE $__timeFilter(detected_at) AND ('$website'='All' OR website_id::text='$website') AND ('$method'='All' OR detection_method='$method') GROUP BY 1 ORDER BY 1","refId":"A","format":"time_series"}]},
+    {"type":"timeseries","title":"Anomalies Over Time","gridPos":{"h":8,"w":24,"x":0,"y":13},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT $__timeGroupAlias(detected_at,'5m'), COUNT(*) AS \"Anomalies\" FROM anomaly_detections WHERE is_anomaly AND $__timeFilter(detected_at) AND ('$website'='All' OR website_id::text='$website') AND ('$method'='All' OR detection_method='$method') AND ('$severity'='All' OR severity='$severity') GROUP BY 1 ORDER BY 1","refId":"A","format":"time_series"}]},
+    {"type":"table","title":"Recent Anomaly Detections","gridPos":{"h":9,"w":24,"x":0,"y":21},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT a.detected_at,w.name AS website,a.detection_method,a.severity,a.anomaly_score,a.detected_metrics,a.explanation,a.model_version FROM anomaly_detections a JOIN websites w ON w.id=a.website_id WHERE a.is_anomaly AND $__timeFilter(a.detected_at) AND ('$website'='All' OR a.website_id::text='$website') AND ('$method'='All' OR a.detection_method='$method') AND ('$severity'='All' OR a.severity='$severity') ORDER BY a.detected_at DESC LIMIT 100","refId":"A","format":"table"}]}
+  ],
+  "refresh":"30s",
+  "schemaVersion":39,
+  "tags":["AIOps","Anomaly Detection","ML"],
+  "templating":{"list":[
+    {"name":"website","label":"Website","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text,'All' AS __value UNION ALL SELECT COALESCE(name,url),id::text FROM websites ORDER BY 1","current":{"text":"All","value":"All"}},
+    {"name":"method","label":"Detection Method","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text,'All' AS __value UNION ALL SELECT DISTINCT detection_method,detection_method FROM anomaly_detections ORDER BY 1","current":{"text":"All","value":"All"}},
+    {"name":"severity","label":"Severity","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text,'All' AS __value UNION ALL SELECT DISTINCT severity,severity FROM anomaly_detections ORDER BY 1","current":{"text":"All","value":"All"}}
+  ]},
+  "time":{"from":"now-24h","to":"now"},
+  "timezone":"browser",
+  "title":"AIOps - ML Anomaly Detection",
+  "uid":"aiops-anomaly-detection",
+  "version":1
+}

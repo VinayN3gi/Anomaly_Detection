@@ -1,0 +1,21 @@
+{
+  "annotations":{"list":[]},
+  "editable":false,
+  "panels":[
+    {"type":"stat","title":"Certificates Expiring < 7 Days","gridPos":{"h":5,"w":8,"x":0,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"red","value":1}]}}},"targets":[{"rawSql":"SELECT COUNT(*) FROM (SELECT DISTINCT ON (website_id) website_id, ssl_days_remaining FROM monitoring_results WHERE ssl_days_remaining IS NOT NULL ORDER BY website_id,timestamp DESC) s WHERE ssl_days_remaining < 7","refId":"A","format":"table"}]},
+    {"type":"stat","title":"Certificates Expiring 7-30 Days","gridPos":{"h":5,"w":8,"x":8,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"orange","value":1}]}}},"targets":[{"rawSql":"SELECT COUNT(*) FROM (SELECT DISTINCT ON (website_id) website_id, ssl_days_remaining FROM monitoring_results WHERE ssl_days_remaining IS NOT NULL ORDER BY website_id,timestamp DESC) s WHERE ssl_days_remaining BETWEEN 7 AND 30","refId":"A","format":"table"}]},
+    {"type":"stat","title":"Expired Certificates","gridPos":{"h":5,"w":8,"x":16,"y":0},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"thresholds":{"mode":"absolute","steps":[{"color":"green","value":null},{"color":"red","value":1}]}}},"targets":[{"rawSql":"SELECT COUNT(*) FROM (SELECT DISTINCT ON (website_id) website_id, ssl_days_remaining FROM monitoring_results WHERE ssl_days_remaining IS NOT NULL ORDER BY website_id,timestamp DESC) s WHERE ssl_days_remaining < 0","refId":"A","format":"table"}]},
+    {"type":"table","title":"SSL Certificate Status","gridPos":{"h":9,"w":12,"x":0,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT w.name AS website, s.ssl_days_remaining, s.ssl_expiry_date, CASE WHEN s.ssl_days_remaining < 0 THEN 'EXPIRED' WHEN s.ssl_days_remaining < 7 THEN 'CRITICAL' WHEN s.ssl_days_remaining <= 30 THEN 'WARNING' ELSE 'HEALTHY' END AS status FROM (SELECT DISTINCT ON (website_id) website_id,ssl_days_remaining,ssl_expiry_date FROM monitoring_results WHERE ssl_days_remaining IS NOT NULL ORDER BY website_id,timestamp DESC) s JOIN websites w ON w.id=s.website_id ORDER BY s.ssl_days_remaining ASC","refId":"A","format":"table"}]},
+    {"type":"timeseries","title":"DNS Lookup Latency","gridPos":{"h":9,"w":12,"x":12,"y":5},"datasource":{"type":"postgres","uid":"TimescaleDB"},"fieldConfig":{"defaults":{"unit":"ms"}},"targets":[{"rawSql":"SELECT $__timeGroupAlias(timestamp,'5m'), AVG(dns_lookup_ms) AS \"DNS\" FROM monitoring_results WHERE dns_lookup_ms IS NOT NULL AND $__timeFilter(timestamp) AND ('$website'='All' OR website_id::text='$website') GROUP BY 1 ORDER BY 1","refId":"A","format":"time_series"}]},
+    {"type":"table","title":"DNS and Resolution Failures","gridPos":{"h":8,"w":24,"x":0,"y":14},"datasource":{"type":"postgres","uid":"TimescaleDB"},"targets":[{"rawSql":"SELECT r.timestamp,w.name AS website,r.error_type,r.error_message,r.resolved_ip FROM monitoring_results r JOIN websites w ON w.id=r.website_id WHERE NOT r.dns_success AND $__timeFilter(r.timestamp) AND ('$website'='All' OR r.website_id::text='$website') ORDER BY r.timestamp DESC LIMIT 100","refId":"A","format":"table"}]}
+  ],
+  "refresh":"1m",
+  "schemaVersion":39,
+  "tags":["AIOps","SSL","DNS"],
+  "templating":{"list":[{"name":"website","label":"Website","type":"query","datasource":{"type":"postgres","uid":"TimescaleDB"},"query":"SELECT 'All' AS __text, 'All' AS __value UNION ALL SELECT COALESCE(name,url),id::text FROM websites ORDER BY 1","current":{"text":"All","value":"All"}}]},
+  "time":{"from":"now-24h","to":"now"},
+  "timezone":"browser",
+  "title":"AIOps - SSL & DNS Monitoring",
+  "uid":"aiops-ssl-dns",
+  "version":1
+}
